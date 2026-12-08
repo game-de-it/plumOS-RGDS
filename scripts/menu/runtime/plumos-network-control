@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+
+export PLUMOS_ROOT=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+export PLUMOS_RUNTIME_ROOT=${PLUMOS_RUNTIME_ROOT:-/run/plumos-rgds}
+export PLUMOS_BUSYBOX=/bin/busybox
+export PLUMOS_WIFI_INTERFACE=wlan0
+export PLUMOS_WPA_STATUS=${PLUMOS_WPA_STATUS:-$PLUMOS_RUNTIME_ROOT/network-control/wpa_status.txt}
+export PLUMOS_WPA_SUPPLICANT="$PLUMOS_ROOT/bin/plumos-wpa-supplicant"
+export PLUMOS_WPA_CLI="$PLUMOS_ROOT/bin/wpa_cli"
+export PLUMOS_DHCP_SCRIPT="$PLUMOS_ROOT/bin/plumos-wifi-dhcp"
+package=$(dirname "$(dirname "$(readlink -f "$0")")")
+driver=$package/share/rgds-network/RTL8821CS.ko
+
+load_driver() {
+    [ ! -d /sys/class/net/wlan0 ] || return 0
+    [ -d /sys/module/RTL8821CS ] || /bin/insmod "$driver" || return 1
+    for wait in 1 2 3 4 5; do
+        [ ! -d /sys/class/net/wlan0 ] || return 0
+        sleep 1
+    done
+    return 1
+}
+
+mkdir -p "$PLUMOS_RUNTIME_ROOT"
+exec 9>"$PLUMOS_RUNTIME_ROOT/wifi.lock"
+"$PLUMOS_ROOT/bin/flock" -x 9
+case ${1:-} in
+    --boot) set -- --wifi on ;;
+esac
+case "${1:-}:${2:-}" in
+    --wifi:on|--scan:*|--connect-file:*)
+        if ! load_driver; then
+            printf 'result=failed\nstage=driver\n'
+            exit 1
+        fi ;;
+esac
+rc=0
+"$PLUMOS_ROOT/bin/plumos-wifi-control" "$@" 9>&- || rc=$?
+case "${1:-}:${2:-}" in
+    --wifi:off|--wifi:suspend) "$PLUMOS_ROOT/bin/plumos-network-services" quiesce 9>&- || : ;;
+    --wifi:on|--connect-file:*)
+        if [ "$rc" -eq 0 ] && grep -qx 'wpa_state=COMPLETED' "$PLUMOS_WPA_STATUS"; then
+            "$PLUMOS_ROOT/bin/plumos-network-services" start-enabled 9>&- || :
+            "$PLUMOS_ROOT/bin/plumos-time-sync" sync 9>&- </dev/null >>"$PLUMOS_RUNTIME_ROOT/menu-startup.log" 2>&1 &
+        fi
+        ;;
+esac
+exit "$rc"

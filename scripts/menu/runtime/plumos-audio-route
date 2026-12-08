@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+root=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+case ${1:-apply} in
+    apply)
+        selection=$(sed -n 's/^[[:space:]]*"audio_output"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$root/config/system/settings.json" | head -n 1)
+        case $selection in
+            headphone) route=HP ;;
+            *) route=SPK ;;
+        esac
+        exec /bin/amixer -q -c 0 sset 'Playback Path' "$route" ;;
+    *) exit 2 ;;
+esac

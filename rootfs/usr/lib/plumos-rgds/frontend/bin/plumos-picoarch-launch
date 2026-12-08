@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+
+[ "$#" -eq 2 ] || exit 2
+system=${PLUMOS_PICOARCH_SYSTEM:-nes}
+case "$system:$1" in *[!A-Za-z0-9_.:-]*) exit 2 ;; esac
+core=$PLUMOS_ROOT/cores/$1_libretro.so
+rom=$(readlink -f "$2")
+case "$rom" in "$(readlink -f "$PLUMOS_ROM_ROOT")"/*) ;; *) exit 2 ;; esac
+[ -f "$core" ] && [ -f "$rom" ]
+export HOME=$PLUMOS_ROOT/state/picoarch/$system
+export PLUMOS_PICOARCH_SAVE_ROOT=$PLUMOS_ROOT/saves PLUMOS_PICOARCH_BIOS_DIR=$PLUMOS_BIOS_ROOT
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=alsa
+mkdir -p "$HOME" "$PLUMOS_ROOT/saves/$system" "$PLUMOS_ROOT/logs"
+log=$PLUMOS_ROOT/logs/picoarch-$system.log
+exec "$PLUMOS_ROOT/picoarch/bin/picoarch" "$core" "$rom" NONE >>"$log" 2>&1

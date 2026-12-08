@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+case "$1" in
+    --reboot) action=reboot ;;
+    --shutdown) action=poweroff ;;
+    *) exit 2 ;;
+esac
+for option in "$@"; do
+    if [ "$option" = --dry-run ]; then
+        printf 'result=dry-run action=%s\n' "$action"
+        exit 0
+    fi
+done
+runtime=${PLUMOS_RUNTIME_ROOT:-/run/plumos-rgds}
+printf '%s\n' "$action" > "$runtime/power-request.new"
+mv "$runtime/power-request.new" "$runtime/power-request"

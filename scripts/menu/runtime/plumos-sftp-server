@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+root=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+media=${PLUMOS_SDCARD_ROOT:-/storage/user}
+grep -qx sftp_enabled=1 "$root/config/network/services.conf" || exit 1
+package=$(dirname "$(dirname "$(readlink -f "$0")")")
+network=$package/share/rgds-network
+export LD_LIBRARY_PATH=$network/lib
+exec "$network/bin/sftp-server" -d "$media" "$@"

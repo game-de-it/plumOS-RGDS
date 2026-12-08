@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+package=$(dirname "$(dirname "$(readlink -f "$0")")")
+export PLUMOS_ROOT=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+export PLUMOS_RUNTIME_ROOT=${PLUMOS_RUNTIME_ROOT:-/run/plumos-rgds}
+export PLUMOS_SDCARD_ROOT=${PLUMOS_SDCARD_ROOT:-/storage/user}
+export PLUMOS_WPA_STATUS=${PLUMOS_WPA_STATUS:-$PLUMOS_RUNTIME_ROOT/network-control/wpa_status.txt}
+export PLUMOS_RGDS_PACKAGE=$package
+export SSL_CERT_FILE="$package/share/rgds-network/ca-certificates.crt"
+export CURL_CA_BUNDLE="$SSL_CERT_FILE"
+export PLUMOS_SYSTEM_ROOT=/
+export PLUMOS_DEVICE_ID=rgds
+export PLUMOS_DEVICE_NAME=RGDS
+case " $* " in
+    *' --renderer fbdev '*)
+        if mkdir "$PLUMOS_RUNTIME_ROOT/start-menu-ready" 2>/dev/null; then
+            if grep -Eq '"volume"[[:space:]]*:[[:space:]]*[0-9]+' "$PLUMOS_ROOT/config/system/settings.json"; then
+                volume=$(sed -n 's/^[[:space:]]*"volume"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$PLUMOS_ROOT/config/system/settings.json" | head -n 1)
+                [ -z "$volume" ] || "$package/bin/plumos-volume-control" apply "$volume" || :
+            fi
+            "$package/bin/plumos-audio-route" apply || :
+            if [ -n "${PLUMOS_INPUT_EVENT:-}" ] && [ -c "$PLUMOS_INPUT_EVENT" ] &&
+               [ -x "$package/bin/plumos-volume-keys" ]; then
+                "$package/bin/plumos-volume-keys" --event "$PLUMOS_INPUT_EVENT" --no-power \
+                    </dev/null >>"$PLUMOS_RUNTIME_ROOT/volume-keys.log" 2>&1 &
+            fi
+            "$package/bin/plumos-lid-suspend" </dev/null >>"$PLUMOS_RUNTIME_ROOT/lid-suspend.log" 2>&1 &
+            (
+                if grep -Eq '"wifi_enabled"[[:space:]]*:[[:space:]]*(true|1)' "$PLUMOS_ROOT/config/system/settings.json"; then
+                    "$package/bin/plumos-network-control" --boot || :
+                fi
+            ) >>"$PLUMOS_RUNTIME_ROOT/menu-startup.log" 2>&1 </dev/null &
+        fi
+        ;;
+esac
+exec "$package/bin/plumos-controller-ui-rgds" "$@"

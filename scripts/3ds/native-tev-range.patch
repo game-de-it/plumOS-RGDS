@@ -1,0 +1,163 @@
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -168,6 +168,7 @@
+     fs_config.texture.use_tev_output_directly.Assign(use_rgds_shader_fast_paths);
+     fs_config.texture.single_tev_clamp.Assign(use_rgds_shader_fast_paths);
+     fs_config.texture.reuse_tev_rounding.Assign(use_rgds_shader_fast_paths);
++    fs_config.texture.omit_proven_tev_clamp.Assign(use_rgds_shader_fast_paths);
+     fs_config.lighting.simplify_lut_address.Assign(use_rgds_shader_fast_paths);
+     fs_config.lighting.skip_constant_distribution_fetch.Assign(use_rgds_shader_fast_paths);
+     fs_config.framebuffer.omit_frag_depth.Assign(omit_frag_depth);
+--- a/src/video_core/shader/generator/pica_fs_config.h
++++ b/src/video_core/shader/generator/pica_fs_config.h
+@@ -175,6 +175,7 @@
+         BitField<21, 1, u32> use_tev_output_directly;
+         BitField<22, 1, u32> single_tev_clamp;
+         BitField<23, 1, u32> reuse_tev_rounding;
++        BitField<24, 1, u32> omit_proven_tev_clamp;
+     };
+     std::array<TextureBorder, 3> texture_border_color{};
+     std::array<TevStageConfigRaw, 6> tev_stages{};
+@@ -218,6 +219,7 @@
+                                    FIELD_HASH(fixed_lod_zero), FIELD_HASH(use_tev_output_directly),
+                                    FIELD_HASH(single_tev_clamp),
+                                    FIELD_HASH(reuse_tev_rounding),
++                                   FIELD_HASH(omit_proven_tev_clamp),
+ 
+                                    // nested layout
+                                    TextureBorder::StructHash(), TevStageConfigRaw::StructHash(),
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -832,6 +832,80 @@
+         const bool color_on_byte_grid = color_precision_out != Precision::Unrounded;
+         const bool alpha_on_byte_grid = alpha_precision_out != Precision::Unrounded;
+ 
++        bool color_in_range = false;
++        bool alpha_in_range = false;
++        if (config.texture.single_tev_clamp && config.texture.omit_proven_tev_clamp) {
++            enum class Bounds { Unknown, Unit, Zero, One };
++            const auto operand_bounds = [&](Source source, Source third, Precision precision) {
++                if (precision == Precision::Zero) {
++                    return Bounds::Zero;
++                }
++                if (precision == Precision::One) {
++                    return Bounds::One;
++                }
++                if (index == 0 && source == Source::Previous) {
++                    source = third;
++                }
++                // These uniform colors are UNORM8. Previous stage outputs and fragment lighting
++                // are already saturated. Color modifiers only select or complement channels.
++                switch (source) {
++                case Source::Constant:
++                case Source::Previous:
++                case Source::PreviousBuffer:
++                case Source::PrimaryFragmentColor:
++                case Source::SecondaryFragmentColor:
++                    return Bounds::Unit;
++                default:
++                    return Bounds::Unknown;
++                }
++            };
++            const auto bounded = [](Operation operation, Bounds a, Bounds b, Bounds c) {
++                const bool a_unit = a != Bounds::Unknown;
++                const bool b_unit = b != Bounds::Unknown;
++                const bool c_unit = c != Bounds::Unknown;
++                switch (operation) {
++                case Operation::Replace:
++                    return a_unit;
++                case Operation::Modulate:
++                    return a_unit && b_unit;
++                case Operation::Add:
++                    return a_unit && b_unit && (a == Bounds::Zero || b == Bounds::Zero);
++                case Operation::Subtract:
++                    return a_unit && b_unit && (a == Bounds::One || b == Bounds::Zero);
++                case Operation::Lerp:
++                    // A normalized lerp stays in range; the byte round absorbs FP interpolation
++                    // error at either endpoint. Lerp is never classified as already byte-rounded.
++                    return a_unit && b_unit && c_unit;
++                case Operation::AddThenMultiply:
++                    return a_unit && b_unit && c_unit;
++                case Operation::MultiplyThenAdd:
++                    return a_unit && b_unit && c_unit &&
++                           (a == Bounds::Zero || b == Bounds::Zero || c == Bounds::Zero);
++                default:
++                    return false;
++                }
++            };
++            const auto can_omit = [&](Operation operation, unsigned scale, std::array<Source, 3> src,
++                                      auto precision, auto m1, auto m2, auto m3) {
++                if (scale != 1) {
++                    return false;
++                }
++                return bounded(operation, operand_bounds(src[0], src[2], precision(src[0], m1)),
++                               operand_bounds(src[1], src[2], precision(src[1], m2)),
++                               operand_bounds(src[2], src[2], precision(src[2], m3)));
++            };
++            color_in_range = can_omit(
++                stage.color_op, stage.GetColorMultiplier(),
++                {stage.color_source1, stage.color_source2, stage.color_source3}, color_precision,
++                stage.color_modifier1.Value(), stage.color_modifier2.Value(),
++                stage.color_modifier3.Value());
++            alpha_in_range = stage.color_op != Operation::Dot3_RGBA &&
++                can_omit(stage.alpha_op, stage.GetAlphaMultiplier(),
++                         {stage.alpha_source1, stage.alpha_source2, stage.alpha_source3}, alpha_precision,
++                         stage.alpha_modifier1.Value(), stage.alpha_modifier2.Value(),
++                         stage.alpha_modifier3.Value());
++        }
++
+         color_results_1 = AppendColorModifier(stage.color_modifier1, stage.color_source1, index);
+         color_results_2 = AppendColorModifier(stage.color_modifier2, stage.color_source2, index);
+         color_results_3 = AppendColorModifier(stage.color_modifier3, stage.color_source3, index);
+@@ -859,7 +933,8 @@
+ 
+         if (single_clamp && config.texture.reuse_tev_rounding &&
+             (color_on_byte_grid || alpha_on_byte_grid)) {
+-            const auto finish = [&](Id raw, u32 size, unsigned scale, bool rounded) {
++            const auto finish = [&](Id raw, u32 size, unsigned scale, bool rounded,
++                                    bool in_range) {
+                 const Id type = size == 1 ? f32_id : vec_ids.Get(size);
+                 const auto constant = [&](float value) {
+                     return size == 1 ? ConstF32(value) : ConstF32(value, value, value);
+@@ -871,12 +946,14 @@
+                 const float multiplier = static_cast<float>(scale);
+                 const Id scaled = rounded ? multiply(raw, multiplier)
+                     : multiply(OpRound(type, multiply(raw, 255.f)), multiplier / 255.f);
+-                return OpFClamp(type, scaled, constant(0.f), constant(1.f));
++                return in_range ? scaled : OpFClamp(type, scaled, constant(0.f), constant(1.f));
+             };
+             combiner_output = OpCompositeConstruct(
+                 vec_ids.Get(4),
+-                finish(color_output, 3, stage.GetColorMultiplier(), color_on_byte_grid),
+-                finish(alpha_output, 1, stage.GetAlphaMultiplier(), alpha_on_byte_grid));
++                finish(color_output, 3, stage.GetColorMultiplier(), color_on_byte_grid,
++                       color_in_range),
++                finish(alpha_output, 1, stage.GetAlphaMultiplier(), alpha_on_byte_grid,
++                       alpha_in_range));
+         } else if (single_clamp) {
+             const float color_scale = static_cast<float>(stage.GetColorMultiplier()) / 255.f;
+             const float alpha_scale = static_cast<float>(stage.GetAlphaMultiplier()) / 255.f;
+@@ -885,8 +962,21 @@
+             const Id integers = OpRound(type, OpVectorTimesScalar(type, rgba, ConstF32(255.f)));
+             const Id scaled = OpFMul(
+                 type, integers, ConstF32(color_scale, color_scale, color_scale, alpha_scale));
+-            combiner_output = OpFClamp(type, scaled, ConstF32(0.f, 0.f, 0.f, 0.f),
+-                                       ConstF32(1.f, 1.f, 1.f, 1.f));
++            if (color_in_range && alpha_in_range) {
++                combiner_output = scaled;
++            } else if (color_in_range || alpha_in_range) {
++                const Id rgb_type = vec_ids.Get(3);
++                const Id rgb = OpVectorShuffle(rgb_type, scaled, scaled, 0, 1, 2);
++                const Id alpha = OpCompositeExtract(f32_id, scaled, 3);
++                combiner_output = OpCompositeConstruct(
++                    type,
++                    color_in_range ? rgb : OpFClamp(rgb_type, rgb, ConstF32(0.f, 0.f, 0.f),
++                                                  ConstF32(1.f, 1.f, 1.f)),
++                    alpha_in_range ? alpha : OpFClamp(f32_id, alpha, ConstF32(0.f), ConstF32(1.f)));
++            } else {
++                combiner_output = OpFClamp(type, scaled, ConstF32(0.f, 0.f, 0.f, 0.f),
++                                           ConstF32(1.f, 1.f, 1.f, 1.f));
++            }
+         } else {
+             color_output = OpVectorTimesScalar(
+                 vec_ids.Get(3), color_output, ConstF32(static_cast<float>(stage.GetColorMultiplier())));

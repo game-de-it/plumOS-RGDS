@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+
+root=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+run=${PLUMOS_RUNTIME_ROOT:-/run/plumos-rgds}
+hall=/sys/class/anbernic_misc/hallkey
+state=/sys/power/state
+pidfile=$run/lid-suspend.pid
+case ${1:-watch} in
+    stop)
+        if [ -r "$pidfile" ] && read -r pid <"$pidfile" &&
+           [ -r "/proc/$pid/cmdline" ] &&
+           tr '\000' '\n' <"/proc/$pid/cmdline" | grep -q '/plumos-lid-suspend$'; then
+            kill "$pid" 2>/dev/null || :
+            for pause in 1 2 3 4 5; do
+                kill -0 "$pid" 2>/dev/null || break
+                sleep 0.1
+            done
+        fi
+        exit 0 ;;
+    watch) ;;
+    *) exit 2 ;;
+esac
+[ -r "$hall" ] && [ -w "$state" ] || exit 1
+printf '%s\n' "$$" >"$pidfile"
+trap 'rm -f "$pidfile"' EXIT
+trap 'exit 0' HUP INT TERM
+
+# The RGDS hall driver reports 3 for open and 2 for closed in its
+# normal reporting mode. Wait for a new close after boot or wake.
+previous=
+while :; do
+    read -r current <"$hall" || exit 1
+    if [ "$previous:$current" = 3:2 ] && [ ! -s "$run/power-request" ] &&
+       [ -r "$root/config/system/settings.json" ] &&
+       ! grep -Eq '"lid_suspend_enabled"[[:space:]]*:[[:space:]]*(false|0)' "$root/config/system/settings.json"; then
+        sync
+        printf 'mem\n' >"$state" || :
+    fi
+    previous=$current
+    sleep 0.25
+done

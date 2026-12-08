@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+
+root=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+media=${PLUMOS_SDCARD_ROOT:-/storage/user}
+state=$root/state/storage-health
+log=$root/logs/storage-health.log
+case ${1:-status} in
+    status) [ ! -f "$state/status" ] || cat "$state/status"; exit ;;
+    check) ;;
+    *) exit 2 ;;
+esac
+mkdir -p "$state" "${log%/*}"
+exec 9>"$state/check.lock"
+"$root/bin/flock" -n 9
+record=$(awk -v media="$media" '$2==media && $3=="vfat" {print $1, $4; exit}' /proc/mounts)
+set -- $record
+[ "$#" -eq 2 ] && [ -b "$1" ] || exit 1
+device=$1
+remount=no
+restore() {
+    if [ "$remount" = yes ]; then
+        mount -o remount,rw "$media" || return 1
+    fi
+}
+trap restore EXIT
+trap 'exit 1' HUP INT TERM
+case ",$2," in
+    *,ro,*) ;;
+    *,rw,*) sync; mount -o remount,ro "$media"; remount=yes ;;
+    *) exit 1 ;;
+esac
+rc=0
+timeout 120 "$root/bin/plumos-fsck-fat" -n "$device" >"$log.next" 2>&1 || rc=$?
+restore
+remount=no
+mv -f "$log.next" "$log"
+case $rc in
+    0) result=clean ;;
+    1) result=inconsistent ;;
+    124|143) result=timeout ;;
+    *) result=check_failed ;;
+esac
+{
+    printf 'result=%s\n' "$result"
+    date -u '+last_check=%Y-%m-%dT%H:%M:%SZ'
+    printf 'device=%s\n' "$device"
+} >"$state/status.next"
+mv -f "$state/status.next" "$state/status"

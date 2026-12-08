@@ -1,0 +1,22 @@
+#!/bin/sh
+
+payload=${PLUMOS_PAYLOAD:-/usr/lib/plumos-rgds}
+attempt=
+stop() {
+    if [ -n "$attempt" ]; then
+        kill "$attempt" 2>/dev/null || :
+        wait "$attempt" 2>/dev/null || :
+    fi
+    exit 0
+}
+trap stop INT TERM
+
+while :; do
+    "$payload/start-adb" &
+    attempt=$!
+    status=0
+    wait "$attempt" || status=$?
+    attempt=
+    printf 'plumOS ADB: worker exited (%s), restarting in 2 seconds\n' "$status"
+    sleep 2
+done

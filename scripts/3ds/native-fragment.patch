@@ -1,0 +1,215 @@
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -613,9 +613,9 @@
+ }
+ 
+ void PipelineCache::UseFragmentShader(const Pica::RegsInternal& regs,
+-                                      const Pica::Shader::UserConfig& user) {
+-
+-    auto res = curr_disk_cache->UseFragmentShader(regs, user);
++                                      const Pica::Shader::UserConfig& user,
++                                      bool omit_frag_depth, bool use_scissor_rect) {
++    auto res = curr_disk_cache->UseFragmentShader(regs, user, omit_frag_depth, use_scissor_rect);
+ 
+     if (res.has_value()) {
+         current_shaders[ProgramType::FS] = (*res).second;
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+@@ -90,7 +90,8 @@
+     void UseTrivialGeometryShader();
+ 
+     /// Binds a fragment shader generated from PICA state
+-    void UseFragmentShader(const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user);
++    void UseFragmentShader(const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user,
++                           bool omit_frag_depth, bool use_scissor_rect);
+ 
+     /// Queries which channels need min/max blend emulation in the fragment shader
+     void QueryBlendEmulation(const Pica::RegsInternal& regs, bool& rgb_emulation,
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -9,6 +9,7 @@
+ #include "common/microprofile.h"
+ #include "common/settings.h"
+ #include "core/core.h"
++#include "core/frontend/emu_window.h"
+ #include "core/loader/loader.h"
+ #include "core/memory.h"
+ #include "video_core/pica/pica_core.h"
+@@ -63,7 +64,10 @@
+                                    Frontend::EmuWindow& emu_window, const Instance& instance,
+                                    Scheduler& scheduler, RenderManager& renderpass_cache,
+                                    DescriptorUpdateQueue& update_queue_, u32 image_count)
+-    : RasterizerAccelerated{memory, pica}, instance{instance}, scheduler{scheduler},
++    : RasterizerAccelerated{memory, pica}, instance{instance},
++      use_rgds_graphics_fast_paths{
++          emu_window.GetWindowInfo().type == Frontend::WindowSystemType::RgdsDisplay},
++      scheduler{scheduler},
+       renderpass_cache{renderpass_cache}, update_queue{update_queue_},
+       pipeline_cache{instance, scheduler, renderpass_cache, update_queue},
+       runtime{instance, scheduler, renderpass_cache, update_queue, image_count},
+@@ -606,8 +610,20 @@
+     SyncTextureUnits(framebuffer);
+     SyncUtilityTextures(framebuffer);
+ 
+-    // Sync and bind the shader
+-    pipeline_cache.UseFragmentShader(regs, user_config);
++    const bool fast_paths = use_rgds_graphics_fast_paths && !shadow_rendering;
++    const bool scissor_include = fast_paths && framebuffer->Samples() == 1 &&
++                                 regs.rasterizer.scissor_test.mode == Pica::RasterizerRegs::ScissorMode::Include;
++    const auto& depth_state = pipeline_info.state.depth_stencil;
++    const bool uses_depth = using_depth_fb && depth_state.depth_test_enable &&
++                            (depth_state.depth_write_enable ||
++                             depth_state.depth_compare_op != Pica::FramebufferRegs::CompareFunc::Always);
++    // PICA Z-buffering computes offset - scale * FragCoord.z. The identity
++    // transform can use the interpolated depth directly and retain early depth tests.
++    const bool viewport_depth = fast_paths &&
++                                regs.rasterizer.depthmap_enable != Pica::RasterizerRegs::DepthBuffering::WBuffering &&
++                                fs_data.depth_offset == 0.0f && fs_data.depth_scale == -1.0f;
++    const bool omit_frag_depth = fast_paths && (!uses_depth || viewport_depth);
++    pipeline_cache.UseFragmentShader(regs, user_config, omit_frag_depth, scissor_include);
+ 
+     // Sync the LUTs within the texture buffer
+     SyncAndUploadLUTs();
+@@ -625,7 +641,18 @@
+         viewport.x + viewport.width,
+         viewport.y + viewport.height,
+     };
+-    pipeline_info.dynamic_info.scissor = draw_rect;
++    auto& scissor = pipeline_info.dynamic_info.scissor;
++    scissor = draw_rect;
++    if (scissor_include) {
++        scissor.left = std::clamp(scissor_x1, static_cast<s32>(draw_rect.left),
++                                 static_cast<s32>(draw_rect.right));
++        scissor.right = std::clamp(scissor_x2, static_cast<s32>(scissor.left),
++                                  static_cast<s32>(draw_rect.right));
++        scissor.bottom = std::clamp(scissor_y1, static_cast<s32>(draw_rect.bottom),
++                                   static_cast<s32>(draw_rect.top));
++        scissor.top = std::clamp(scissor_y2, static_cast<s32>(scissor.bottom),
++                                static_cast<s32>(draw_rect.top));
++    }
+ 
+     // Draw the vertex batch
+     bool succeeded = true;
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.h
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.h
+@@ -117,6 +117,7 @@
+ 
+ private:
+     const Instance& instance;
++    const bool use_rgds_graphics_fast_paths;
+     Scheduler& scheduler;
+     RenderManager& renderpass_cache;
+     DescriptorUpdateQueue& update_queue;
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -147,9 +147,13 @@
+ }
+ 
+ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFragmentShader(
+-    const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user) {
+-
+-    const FSConfig fs_config{regs};
++    const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user, bool omit_frag_depth,
++    bool use_scissor_rect) {
++    FSConfig fs_config{regs};
++    fs_config.framebuffer.omit_frag_depth.Assign(omit_frag_depth);
++    if (use_scissor_rect) {
++        fs_config.framebuffer.scissor_test_mode.Assign(Pica::RasterizerRegs::ScissorMode::Disabled);
++    }
+     const auto fs_config_hash = fs_config.Hash();
+     const auto [it, new_shader] = fragment_shaders.try_emplace(fs_config_hash, parent.instance);
+     auto& shader = it->second;
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
+@@ -34,7 +34,8 @@
+     std::optional<std::pair<u64, Shader* const>> UseProgrammableVertexShader(
+         const Pica::RegsInternal& regs, Pica::ShaderSetup& setup, const VertexLayout& layout);
+     std::optional<std::pair<u64, Shader* const>> UseFragmentShader(
+-        const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user);
++        const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user,
++        bool omit_frag_depth, bool use_scissor_rect);
+     std::optional<std::pair<u64, Shader* const>> UseFixedGeometryShader(
+         const Pica::RegsInternal& regs);
+ 
+--- a/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
+@@ -183,7 +183,9 @@
+     if (config.framebuffer.shadow_rendering) {
+         WriteShadow();
+     } else {
+-        out += "gl_FragDepth = depth;\n";
++        if (!config.framebuffer.omit_frag_depth) {
++            out += "gl_FragDepth = depth;\n";
++        }
+         // Round the final fragment color to maintain the PICA's 8 bits of precision
+         out += "combiner_output = byteround(combiner_output);\n";
+         WriteBlending();
+--- a/src/video_core/shader/generator/pica_fs_config.h
++++ b/src/video_core/shader/generator/pica_fs_config.h
+@@ -73,6 +73,7 @@
+         BitField<6, 4, Pica::FramebufferRegs::LogicOp> logic_op;
+         BitField<10, 1, u32> shadow_rendering;
+         BitField<11, 1, u32> alphablend_enable;
++        BitField<12, 1, u32> omit_frag_depth;
+     };
+     BlendConfig requested_rgb_blend{};
+     BlendConfig requested_alpha_blend{};
+@@ -94,7 +95,7 @@
+             // fields
+             FIELD_HASH(alpha_test_func), FIELD_HASH(scissor_test_mode), FIELD_HASH(depthmap_enable),
+             FIELD_HASH(logic_op), FIELD_HASH(shadow_rendering), FIELD_HASH(alphablend_enable),
+-            FIELD_HASH(requested_rgb_blend), FIELD_HASH(requested_alpha_blend),
++            FIELD_HASH(omit_frag_depth), FIELD_HASH(requested_rgb_blend), FIELD_HASH(requested_alpha_blend),
+             FIELD_HASH(requested_logic_op),
+ 
+             // nested layout
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -121,7 +121,9 @@
+             OpLoad(f32_id, OpAccessChain(input_pointer_id, gl_frag_coord_id, ConstU32(3u)))};
+         depth = OpFDiv(f32_id, depth, gl_frag_coord_w);
+     }
+-    OpStore(gl_frag_depth_id, depth);
++    if (!config.framebuffer.omit_frag_depth) {
++        OpStore(gl_frag_depth_id, depth);
++    }
+ }
+ 
+ void FragmentModule::WriteScissor() {
+@@ -1520,15 +1522,20 @@
+ 
+     boost::container::small_vector<Id, 11> interface_ids{
+         primary_color_id, texcoord_id[0], texcoord_id[1], texcoord_id[2],   texcoord0_w_id,
+-        normquat_id,      view_id,        color_id,       gl_frag_coord_id, gl_frag_depth_id,
++        normquat_id,      view_id,        color_id,       gl_frag_coord_id,
+     };
++    if (!config.framebuffer.omit_frag_depth) {
++        interface_ids.push_back(gl_frag_depth_id);
++    }
+     if (use_fragment_shader_barycentric) {
+         interface_ids.push_back(gl_bary_coord_id);
+     }
+ 
+     AddEntryPoint(spv::ExecutionModel::Fragment, main_func, "main", std::span{interface_ids.data(), interface_ids.size()});
+     AddExecutionMode(main_func, spv::ExecutionMode::OriginUpperLeft);
+-    AddExecutionMode(main_func, spv::ExecutionMode::DepthReplacing);
++    if (!config.framebuffer.omit_frag_depth) {
++        AddExecutionMode(main_func, spv::ExecutionMode::DepthReplacing);
++    }
+ }
+ 
+ void FragmentModule::DefineUniformStructs() {
+@@ -1613,9 +1620,11 @@
+ 
+     // Define built-ins
+     gl_frag_coord_id = DefineVar(vec_ids.Get(4), spv::StorageClass::Input);
+-    gl_frag_depth_id = DefineVar(f32_id, spv::StorageClass::Output);
+     Decorate(gl_frag_coord_id, spv::Decoration::BuiltIn, spv::BuiltIn::FragCoord);
+-    Decorate(gl_frag_depth_id, spv::Decoration::BuiltIn, spv::BuiltIn::FragDepth);
++    if (!config.framebuffer.omit_frag_depth) {
++        gl_frag_depth_id = DefineVar(f32_id, spv::StorageClass::Output);
++        Decorate(gl_frag_depth_id, spv::Decoration::BuiltIn, spv::BuiltIn::FragDepth);
++    }
+     if (use_fragment_shader_barycentric) {
+         gl_bary_coord_id = DefineVar(vec_ids.Get(3), spv::StorageClass::Input);
+         Decorate(gl_bary_coord_id, spv::Decoration::BuiltIn, spv::BuiltIn::BaryCoordKHR);

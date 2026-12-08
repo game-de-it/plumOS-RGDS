@@ -1,0 +1,209 @@
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -166,11 +166,59 @@
+         fs_config.texture.fixed_lod_zero.Assign(fixed_lod_zero);
+     }
+     fs_config.texture.use_tev_output_directly.Assign(use_rgds_shader_fast_paths);
++    fs_config.texture.single_tev_clamp.Assign(use_rgds_shader_fast_paths);
+     fs_config.lighting.simplify_lut_address.Assign(use_rgds_shader_fast_paths);
+     fs_config.lighting.skip_constant_distribution_fetch.Assign(use_rgds_shader_fast_paths);
+     fs_config.framebuffer.omit_frag_depth.Assign(omit_frag_depth);
+     if (use_scissor_rect) {
+         fs_config.framebuffer.scissor_test_mode.Assign(Pica::RasterizerRegs::ScissorMode::Disabled);
++    }
++    if (use_rgds_shader_fast_paths) {
++        using Tev = Pica::TexturingRegs::TevStageConfig;
++        using Source = Tev::Source;
++        using Operation = Tev::Operation;
++        const auto stages = regs.texturing.GetTevStages();
++        for (u32 index = 0; index < stages.size(); ++index) {
++            const auto& stage = stages[index];
++            const u32 color = stage.const_color;
++            if (color != (color & 0x01010101u) * 255u) {
++                continue;
++            }
++
++            const auto reads_constant = [index](Operation operation, std::array<Source, 3> inputs) {
++                const auto is_constant = [&](Source source) {
++                    if (index == 0 && source == Source::Previous) {
++                        source = inputs[2];
++                    }
++                    return source == Source::Constant;
++                };
++                if (is_constant(inputs[0])) {
++                    return true;
++                }
++                if (operation == Operation::Replace) {
++                    return false;
++                }
++                if (is_constant(inputs[1])) {
++                    return true;
++                }
++                return (operation == Operation::Lerp || operation == Operation::MultiplyThenAdd ||
++                        operation == Operation::AddThenMultiply) && is_constant(inputs[2]);
++            };
++            const bool color_reads_constant = reads_constant(
++                stage.color_op, {stage.color_source1, stage.color_source2, stage.color_source3});
++            const bool alpha_reads_constant = stage.color_op != Operation::Dot3_RGBA &&
++                reads_constant(stage.alpha_op,
++                               {stage.alpha_source1, stage.alpha_source2, stage.alpha_source3});
++            if (!color_reads_constant && !alpha_reads_constant) {
++                continue;
++            }
++
++            // Bit 4 enables the specialization. The low four bits encode
++            // which channels are exactly one instead of zero.
++            const u32 mask = (color & 1u) | ((color >> 7) & 2u) |
++                             ((color >> 14) & 4u) | ((color >> 21) & 8u);
++            fs_config.texture.tev_stages[index].endpoint_color = 0x10u | mask;
++        }
+     }
+     const auto fs_config_hash = fs_config.Hash();
+     const auto [it, new_shader] = fragment_shaders.try_emplace(fs_config_hash, parent.instance);
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
+@@ -128,13 +128,13 @@
+     static_assert(sizeof(VSProgramEntry) == 32784);
+ 
+     struct FSConfigEntry {
+-        static constexpr u8 EXPECTED_VERSION = 0;
++        static constexpr u8 EXPECTED_VERSION = 1;
+ 
+         u64 version; // Surprise tool that can help us later
+ 
+         Pica::Shader::FSConfig fs_config;
+     };
+-    static_assert(sizeof(FSConfigEntry) == 280);
++    static_assert(sizeof(FSConfigEntry) == 304);
+ 
+     struct GSConfigEntry {
+         static constexpr u8 EXPECTED_VERSION = 0;
+--- a/src/video_core/shader/generator/pica_fs_config.h
++++ b/src/video_core/shader/generator/pica_fs_config.h
+@@ -109,6 +109,7 @@
+     u32 modifiers_raw;
+     u32 ops_raw;
+     u32 scales_raw;
++    u32 endpoint_color{};
+     operator Pica::TexturingRegs::TevStageConfig() const noexcept {
+         return {
+             .sources_raw = sources_raw,
+@@ -130,7 +131,8 @@
+ 
+                                    // fields
+                                    FIELD_HASH(sources_raw), FIELD_HASH(modifiers_raw),
+-                                   FIELD_HASH(ops_raw), FIELD_HASH(scales_raw));
++                                   FIELD_HASH(ops_raw), FIELD_HASH(scales_raw),
++                                   FIELD_HASH(endpoint_color));
+     }
+ };
+ static_assert(std::has_unique_object_representations_v<TevStageConfigRaw>);
+@@ -171,6 +173,7 @@
+         BitField<16, 1, u32> shadow_texture_orthographic;
+         BitField<17, 3, u32> fixed_lod_zero;
+         BitField<21, 1, u32> use_tev_output_directly;
++        BitField<22, 1, u32> single_tev_clamp;
+     };
+     std::array<TextureBorder, 3> texture_border_color{};
+     std::array<TevStageConfigRaw, 6> tev_stages{};
+@@ -212,6 +215,7 @@
+                                    FIELD_HASH(texture_border_color), FIELD_HASH(tev_stages),
+                                    FIELD_HASH(requested_wrap),
+                                    FIELD_HASH(fixed_lod_zero), FIELD_HASH(use_tev_output_directly),
++                                   FIELD_HASH(single_tev_clamp),
+ 
+                                    // nested layout
+                                    TextureBorder::StructHash(), TevStageConfigRaw::StructHash(),
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -718,8 +718,10 @@
+         color_results_2 = AppendColorModifier(stage.color_modifier2, stage.color_source2, index);
+         color_results_3 = AppendColorModifier(stage.color_modifier3, stage.color_source3, index);
+ 
+-        // Round the output of each TEV stage to maintain the PICA's 8 bits of precision
+-        Id color_output{Byteround(AppendColorCombiner(stage.color_op), 3)};
++        const bool single_clamp = config.texture.single_tev_clamp;
++        // Round the output of each TEV stage to maintain the PICA's 8 bits of precision.
++        const Id raw_color = AppendColorCombiner(stage.color_op);
++        Id color_output = single_clamp ? raw_color : Byteround(raw_color, 3);
+         Id alpha_output{};
+ 
+         if (stage.color_op == TevStageConfig::Operation::Dot3_RGBA) {
+@@ -733,17 +735,30 @@
+             alpha_results_3 =
+                 AppendAlphaModifier(stage.alpha_modifier3, stage.alpha_source3, index);
+ 
+-            alpha_output = Byteround(AppendAlphaCombiner(stage.alpha_op));
+-        }
+-
+-        color_output = OpVectorTimesScalar(
+-            vec_ids.Get(3), color_output, ConstF32(static_cast<float>(stage.GetColorMultiplier())));
+-        color_output = OpFClamp(vec_ids.Get(3), color_output, ConstF32(0.f, 0.f, 0.f),
+-                                ConstF32(1.f, 1.f, 1.f));
+-        alpha_output =
+-            OpFMul(f32_id, alpha_output, ConstF32(static_cast<float>(stage.GetAlphaMultiplier())));
+-        alpha_output = OpFClamp(f32_id, alpha_output, ConstF32(0.f), ConstF32(1.f));
+-        combiner_output = OpCompositeConstruct(vec_ids.Get(4), color_output, alpha_output);
++            const Id raw_alpha = AppendAlphaCombiner(stage.alpha_op);
++            alpha_output = single_clamp ? raw_alpha : Byteround(raw_alpha);
++        }
++
++        if (single_clamp) {
++            const float color_scale = static_cast<float>(stage.GetColorMultiplier()) / 255.f;
++            const float alpha_scale = static_cast<float>(stage.GetAlphaMultiplier()) / 255.f;
++            const Id type = vec_ids.Get(4);
++            const Id rgba = OpCompositeConstruct(type, color_output, alpha_output);
++            const Id integers = OpRound(type, OpVectorTimesScalar(type, rgba, ConstF32(255.f)));
++            const Id scaled = OpFMul(
++                type, integers, ConstF32(color_scale, color_scale, color_scale, alpha_scale));
++            combiner_output = OpFClamp(type, scaled, ConstF32(0.f, 0.f, 0.f, 0.f),
++                                       ConstF32(1.f, 1.f, 1.f, 1.f));
++        } else {
++            color_output = OpVectorTimesScalar(
++                vec_ids.Get(3), color_output, ConstF32(static_cast<float>(stage.GetColorMultiplier())));
++            color_output = OpFClamp(vec_ids.Get(3), color_output, ConstF32(0.f, 0.f, 0.f),
++                                    ConstF32(1.f, 1.f, 1.f));
++            alpha_output =
++                OpFMul(f32_id, alpha_output, ConstF32(static_cast<float>(stage.GetAlphaMultiplier())));
++            alpha_output = OpFClamp(f32_id, alpha_output, ConstF32(0.f), ConstF32(1.f));
++            combiner_output = OpCompositeConstruct(vec_ids.Get(4), color_output, alpha_output);
++        }
+     }
+ 
+     combiner_buffer = next_combiner_buffer;
+@@ -1379,8 +1394,16 @@
+         return OpFunctionCall(vec_ids.Get(4), sample_tex_unit_func[3]);
+     case Source::PreviousBuffer:
+         return combiner_buffer;
+-    case Source::Constant:
++    case Source::Constant: {
++        const u32 literal = config.texture.tev_stages[index].endpoint_color;
++        if (literal & 0x10u) {
++            return ConstF32(static_cast<float>(literal & 1u),
++                            static_cast<float>((literal >> 1) & 1u),
++                            static_cast<float>((literal >> 2) & 1u),
++                            static_cast<float>((literal >> 3) & 1u));
++        }
+         return GetShaderDataMember(vec_ids.Get(4), ConstS32(25), ConstS32(index));
++    }
+     case Source::Previous:
+         return combiner_output;
+     default:
+@@ -1512,7 +1535,7 @@
+     }
+ 
+     // Clamp result to 0.0, 1.0
+-    return OpFClamp(vec_ids.Get(3), color, zero_vec, one_vec);
++    return (config.texture.single_tev_clamp) ? color : OpFClamp(vec_ids.Get(3), color, zero_vec, one_vec);
+ }
+ 
+ Id FragmentModule::AppendAlphaCombiner(TevStageConfig::Operation operation) {
+@@ -1551,7 +1574,7 @@
+         break;
+     }
+ 
+-    return OpFClamp(f32_id, color, ConstF32(0.f), ConstF32(1.f));
++    return (config.texture.single_tev_clamp) ? color : OpFClamp(f32_id, color, ConstF32(0.f), ConstF32(1.f));
+ }
+ 
+ void FragmentModule::DefineArithmeticTypes() {

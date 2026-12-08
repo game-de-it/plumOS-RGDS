@@ -1,0 +1,258 @@
+#!/bin/busybox sh
+
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PLUMOS_PAYLOAD=/usr/lib/plumos-rgds
+export PLUMOS_RUNTIME_ROOT=/run/plumos-rgds
+payload=$PLUMOS_PAYLOAD
+run=$PLUMOS_RUNTIME_ROOT
+exec 3>/dev/console
+mountpoint_is() { grep -qs " $1 " /proc/mounts; }
+
+mountpoint_is /proc || mount -t proc proc /proc
+mountpoint_is /sys || mount -t sysfs sysfs /sys
+mountpoint_is /dev || mount -t devtmpfs devtmpfs /dev
+mountpoint_is /run || mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
+mountpoint_is /tmp || mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+mkdir -p "$run" /dev/pts /dev/shm
+mountpoint_is /dev/pts || mount -t devpts devpts /dev/pts
+mountpoint_is /dev/shm || mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm
+
+say() { printf '[plumOS-RGDS] %s\n' "$*"; printf '[plumOS-RGDS] %s\n' "$*" >&3; }
+
+exec >>"$run/boot.log" 2>&1
+say "PID $$ cmdline: $(cat /proc/cmdline)"
+if ! mount -o remount,ro /; then
+    say "System could not be remounted read-only"
+fi
+mdev -s
+/bin/busybox ip link set lo up || say "could not enable loopback"
+if [ -x /lib/systemd/systemd-udevd ]; then
+    /lib/systemd/systemd-udevd --daemon
+    udevadm trigger --subsystem-match=input --action=add
+    udevadm trigger --subsystem-match=sound --action=add
+fi
+
+: > "$run/pid1"
+sed -n '1,25p' /proc/1/mountinfo
+adb=
+
+root_id=614e0000-0000-4b53-8000-1d28000054a9
+storage_id=5dd0e325-ae20-4cd5-885b-1b50387cb230
+system_dev=$(awk '$5 == "/" {print $3; exit}' /proc/self/mountinfo)
+root_path=$(readlink -f "/sys/dev/block/$system_dev")
+system_node=/dev/${root_path##*/}
+parent_path=${root_path%/*}
+disk=/dev/${parent_path##*/}
+storage=/storage
+ready=no
+
+case "$root_path" in
+    */fe2b0000.mmc/*/mmcblk*p3)
+        if [ "$(blkid -c /dev/null -s PARTUUID -o value "$system_node")" = "$root_id" ] &&
+           [ "$(blkid -c /dev/null -s PARTUUID -o value "${disk}p4")" = "$storage_id" ] &&
+           mount -t ext4 -o rw,noatime,nodev,nosuid "${disk}p4" "$storage"; then
+            if [ -f "$storage/.plumos-rgds-seed" ]; then ready=yes; fi
+        fi
+        ;;
+esac
+
+if [ "$ready" != yes ]; then
+    say "SD System or Runtime identity failed (root: $root_path); using RAM"
+    storage=$run/fallback
+    mkdir -p "$storage/user"
+fi
+
+state=$storage/plumos-rgds
+export PLUMOS_ROOT=$state/frontend
+export HOME=$state/home XDG_RUNTIME_DIR=$run
+mkdir -p "$state/logs" "$HOME" "$PLUMOS_ROOT" "$storage/user"
+if ! grep -qx 'adb_enabled=0' "$PLUMOS_ROOT/config/network/services.conf" 2>/dev/null; then
+    "$payload/adb-service" >>"$run/adb.log" 2>&1 &
+    adb=$!
+fi
+log=$state/logs/boot.log
+if [ -e "$log" ]; then mv -f "$log" "$state/logs/boot.previous.log"; fi
+cat "$run/boot.log" > "$log"
+exec >>"$log" 2>&1
+
+find_display() {
+    for connector in /sys/class/drm/card*-DSI-*/status; do
+        [ "$(cat "$connector" 2>/dev/null)" = connected ] || continue
+        path=${connector%/status}
+        node=${path##*/}
+        card=/dev/dri/${node%%-*}
+        if [ -c "$card" ]; then printf '%s\n' "$card"; return; fi
+    done
+    if [ -c /dev/dri/card0 ]; then printf '/dev/dri/card0\n'; return; fi
+    return 1
+}
+
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    PLUMOS_DRM_DEVICE=$(find_display) && break
+    sleep 0.2
+done
+export PLUMOS_DRM_DEVICE
+say "DRM=${PLUMOS_DRM_DEVICE:-unavailable} Runtime=$storage"
+
+if [ -n "$PLUMOS_DRM_DEVICE" ] && [ -x "$payload/clear-lower-logo" ]; then
+    "$payload/clear-lower-logo" "$PLUMOS_DRM_DEVICE" || say "could not clear lower LCD boot logo"
+fi
+
+splash_pid=
+splash() {
+    [ -n "$PLUMOS_DRM_DEVICE" ] || return 0
+    "$payload/splash" "$payload/$1.xrgb" "$2" &
+    splash_pid=$!
+}
+stop_splash() {
+    if [ -n "$splash_pid" ]; then
+        kill "$splash_pid" 2>/dev/null || :
+        wait "$splash_pid" 2>/dev/null || :
+        splash_pid=
+    fi
+}
+splash boot-splash 1
+if [ -n "$splash_pid" ]; then wait "$splash_pid" || :; splash_pid=; fi
+
+export PLUMOS_SDCARD_ROOT=$storage/user
+if [ "$ready" = yes ]; then
+    first=no
+    if [ ! -e "$state/provision/ready" ]; then
+        first=yes
+        splash provision-start 60
+    fi
+    if "$payload/provision" "$disk" "$storage/user" "$state"; then
+        stop_splash
+        if [ "$first" = yes ]; then
+            say "初回セットアップ完了"
+        fi
+    else
+        stop_splash
+        say "PLUMOSの準備に失敗しました"
+        splash provision-error 3
+        if [ -n "$splash_pid" ]; then wait "$splash_pid" || :; splash_pid=; fi
+        export PLUMOS_SDCARD_ROOT=$run/local-user
+    fi
+fi
+
+export PLUMOS_ROM_ROOT=$PLUMOS_SDCARD_ROOT/Roms
+export PLUMOS_BIOS_ROOT=$PLUMOS_SDCARD_ROOT/BIOS
+export PLUMOS_IMAGE_ROOT=$PLUMOS_SDCARD_ROOT/Images
+mkdir -p "$PLUMOS_ROM_ROOT/nes" "$PLUMOS_BIOS_ROOT" "$PLUMOS_IMAGE_ROOT"
+if [ "$PLUMOS_SDCARD_ROOT" != /storage/user ]; then
+    cp "$payload/rgds-probe.nes" "$PLUMOS_ROM_ROOT/nes/plumOS RGDS Test.nes"
+fi
+"$payload/start-fe" --prepare || say "frontend preparation failed"
+"$payload/init-audio" || say "could not initialize RGDS speaker audio"
+
+show_boot_log() {
+    if mountpoint_is /storage/user; then
+        cp "$log" /storage/user/Logs/plumOS-RGDS-boot.log.new &&
+            mv -f /storage/user/Logs/plumOS-RGDS-boot.log.new /storage/user/Logs/plumOS-RGDS-boot.log
+        if [ -f "$run/adb.log" ]; then
+            cp "$run/adb.log" /storage/user/Logs/plumOS-RGDS-adb.log.new &&
+                mv -f /storage/user/Logs/plumOS-RGDS-adb.log.new /storage/user/Logs/plumOS-RGDS-adb.log
+        fi
+        sync
+    fi
+}
+
+frontend=
+retries=0
+ready_seen=no
+trap ':' HUP INT TERM
+while :; do
+    if [ -s "$run/power-request" ]; then
+        read -r action < "$run/power-request"
+        rm -f "$run/power-request"
+        case "$action" in
+            reboot|poweroff)
+                say "$action requested"
+                if [ -s "$run/frontend/foreground.pgid" ]; then
+                    game_group=$(sed -n 's/^pgid=//p' "$run/frontend/foreground.pgid")
+                    case "$game_group" in
+                        ''|0|1|*[!0-9]*) ;;
+                        *)
+                            kill -TERM "-$game_group" 2>/dev/null || :
+                            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+                                kill -0 "-$game_group" 2>/dev/null || break
+                                sleep 0.15
+                            done
+                            if kill -0 "-$game_group" 2>/dev/null; then
+                                say "game still owns storage, cancelling $action"
+                                continue
+                            fi
+                            ;;
+                    esac
+                fi
+                if [ -n "$frontend" ]; then
+                    kill -TERM "-$frontend" 2>/dev/null || :
+                    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+                        kill -0 "-$frontend" 2>/dev/null || break
+                        sleep 0.15
+                    done
+                    if kill -0 "-$frontend" 2>/dev/null; then
+                        say "frontend still owns storage, cancelling $action"
+                        continue
+                    fi
+                    wait "$frontend" 2>/dev/null || :
+                    frontend=
+                fi
+                helper=$PLUMOS_ROOT/bin/plumos-lid-suspend
+                if [ -x "$helper" ]; then "$helper" stop || :; fi
+                helper=$PLUMOS_ROOT/bin/plumos-network-control
+                if [ -x "$helper" ]; then "$helper" --wifi off || :; fi
+                rm -rf "$run/start-menu-ready"
+                if mountpoint_is "$run/emulators"; then
+                    umount "$run/emulators" || { say "could not release the runtime"; continue; }
+                fi
+                show_boot_log
+                sync
+                if mountpoint_is /storage/user; then
+                    umount /storage/user || { say "could not unmount user storage"; continue; }
+                fi
+                if mountpoint_is /storage; then
+                    exec >>"$run/shutdown.log" 2>&1
+                    if ! mount -o remount,ro /storage; then
+                        exec >>"$log" 2>&1
+                        say "could not remount Runtime read-only"
+                        if [ "$ready" = yes ] && ! mountpoint_is /storage/user; then
+                            "$payload/provision" "$disk" /storage/user "$state" ||
+                                say "could not restore user storage"
+                        fi
+                        continue
+                    fi
+                fi
+                if [ -n "$adb" ]; then
+                    kill "$adb" 2>/dev/null || :
+                    wait "$adb" 2>/dev/null || :
+                fi
+                sync
+                "$payload/power" "$action"
+                ;;
+        esac
+    fi
+
+    if [ -z "$frontend" ] && [ "$retries" -lt 3 ]; then
+        if ! mountpoint_is "$run/emulators"; then "$payload/start-fe" --prepare || :; fi
+        rm -f /tmp/plumos-fe-ready
+        ready_seen=no
+        setsid "$payload/start-fe" </dev/console >>"$state/logs/frontend.log" 2>&1 &
+        frontend=$!
+    elif [ -n "$frontend" ] && ! kill -0 "$frontend" 2>/dev/null; then
+        wait "$frontend"
+        say "frontend exited ($?)"
+        frontend=
+        retries=$((retries + 1))
+        show_boot_log
+        if [ "$retries" -ge 3 ]; then splash provision-error 60; fi
+    fi
+
+    if [ "$ready_seen" = no ] && [ -s /tmp/plumos-fe-ready ]; then
+        ready_seen=yes
+        retries=0
+        say "frontend ready: $(tr '\n' ' ' </tmp/plumos-fe-ready)"
+        show_boot_log
+    fi
+    sleep 0.3
+done

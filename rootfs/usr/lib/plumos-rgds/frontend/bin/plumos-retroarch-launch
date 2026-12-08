@@ -1,0 +1,74 @@
+#!/bin/sh
+set -eu
+
+system=
+core=
+rom=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --system) system=$2; shift 2 ;;
+        --core) core=$2; shift 2 ;;
+        --rom) rom=$2; shift 2 ;;
+        --no-content|--auto-state) shift ;;
+        --cpu|--audio|--audio-latency|--safe-exit) shift 2 ;;
+        *) echo "RetroArch: unknown argument $1" >&2; exit 2 ;;
+    esac
+done
+case "$system" in ''|*[!A-Za-z0-9_.-]*) exit 2 ;; esac
+case "$core" in "$PLUMOS_ROOT"/cores/*_libretro.so) ;; *) exit 2 ;; esac
+[ -f "$core" ]
+if [ -n "$rom" ]; then
+    rom=$(readlink -f "$rom")
+    case "$rom" in "$(readlink -f "$PLUMOS_ROM_ROOT")"/*) ;; *) exit 2 ;; esac
+    [ -f "$rom" ]
+fi
+
+export HOME=$PLUMOS_ROOT/state/retroarch/$system
+mkdir -p "$HOME" "$PLUMOS_ROOT/logs" "$PLUMOS_ROOT/saves" "$PLUMOS_ROOT/states"
+config=$PLUMOS_RUNTIME_ROOT/retroarch.cfg
+cat > "$config" <<EOF
+video_driver = "drm"
+video_fullscreen = "true"
+video_threaded = "true"
+video_allow_rotate = "false"
+video_shader_enable = "false"
+aspect_ratio_index = "22"
+audio_driver = "alsa"
+audio_device = "default"
+audio_latency = "96"
+input_driver = "udev"
+input_joypad_driver = "udev"
+input_autodetect_enable = "true"
+joypad_autoconfig_dir = "$PLUMOS_ROOT/share/retroarch/autoconfig"
+input_player1_joypad_index = "0"
+input_player1_a_btn = "0"
+input_player1_b_btn = "1"
+input_player1_x_btn = "3"
+input_player1_y_btn = "2"
+input_player1_l_btn = "4"
+input_player1_r_btn = "5"
+input_player1_select_btn = "6"
+input_player1_start_btn = "7"
+input_player1_up_btn = "h0up"
+input_player1_down_btn = "h0down"
+input_player1_left_btn = "h0left"
+input_player1_right_btn = "h0right"
+
+input_enable_hotkey_btn = "nul"
+input_quit_gamepad_combo = "4"
+quit_press_twice = "false"
+input_menu_toggle_btn = "8"
+menu_driver = "rgui"
+rgui_extended_ascii = "true"
+assets_directory = "$PLUMOS_ROOT/retroarch/assets"
+libretro_directory = "$PLUMOS_ROOT/cores"
+libretro_info_path = "$PLUMOS_ROOT/info"
+system_directory = "$PLUMOS_BIOS_ROOT"
+savefile_directory = "$PLUMOS_ROOT/saves"
+savestate_directory = "$PLUMOS_ROOT/states"
+config_save_on_exit = "false"
+EOF
+# Core geometry is handled by the existing RetroArch CPU DRM driver.
+set -- "$PLUMOS_ROOT/bin/retroarch" -v -c "$config" -L "$core"
+if [ -n "$rom" ]; then set -- "$@" "$rom"; fi
+exec "$@" >>"$PLUMOS_ROOT/logs/retroarch-$system.log" 2>&1

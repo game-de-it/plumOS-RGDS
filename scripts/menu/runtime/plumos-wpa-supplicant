@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+package=$(dirname "$(dirname "$(readlink -f "$0")")")
+network=$package/share/rgds-network
+export LD_LIBRARY_PATH=$network/lib:$network/lib/samba
+exec "$network/bin/wpa_supplicant" "$@"

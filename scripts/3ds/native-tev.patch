@@ -1,0 +1,196 @@
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -614,8 +614,10 @@
+ 
+ void PipelineCache::UseFragmentShader(const Pica::RegsInternal& regs,
+                                       const Pica::Shader::UserConfig& user,
+-                                      bool omit_frag_depth, bool use_scissor_rect) {
+-    auto res = curr_disk_cache->UseFragmentShader(regs, user, omit_frag_depth, use_scissor_rect);
++                                      bool omit_frag_depth, bool use_scissor_rect,
++                                      bool use_rgds_shader_fast_paths) {
++    auto res = curr_disk_cache->UseFragmentShader(regs, user, omit_frag_depth, use_scissor_rect,
++                                                 use_rgds_shader_fast_paths);
+ 
+     if (res.has_value()) {
+         current_shaders[ProgramType::FS] = (*res).second;
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+@@ -91,7 +91,7 @@
+ 
+     /// Binds a fragment shader generated from PICA state
+     void UseFragmentShader(const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user,
+-                           bool omit_frag_depth, bool use_scissor_rect);
++                           bool omit_frag_depth, bool use_scissor_rect, bool use_rgds_shader_fast_paths);
+ 
+     /// Queries which channels need min/max blend emulation in the fragment shader
+     void QueryBlendEmulation(const Pica::RegsInternal& regs, bool& rgb_emulation,
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -623,7 +623,8 @@
+                                 regs.rasterizer.depthmap_enable != Pica::RasterizerRegs::DepthBuffering::WBuffering &&
+                                 fs_data.depth_offset == 0.0f && fs_data.depth_scale == -1.0f;
+     const bool omit_frag_depth = fast_paths && (!uses_depth || viewport_depth);
+-    pipeline_cache.UseFragmentShader(regs, user_config, omit_frag_depth, scissor_include);
++    pipeline_cache.UseFragmentShader(regs, user_config, omit_frag_depth, scissor_include,
++                                     use_rgds_graphics_fast_paths);
+ 
+     // Sync the LUTs within the texture buffer
+     SyncAndUploadLUTs();
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -148,8 +148,25 @@
+ 
+ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFragmentShader(
+     const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user, bool omit_frag_depth,
+-    bool use_scissor_rect) {
++    bool use_scissor_rect, bool use_rgds_shader_fast_paths) {
+     FSConfig fs_config{regs};
++    if (use_rgds_shader_fast_paths) {
++        const auto textures = regs.texturing.GetTextures();
++        u32 fixed_lod_zero = 0;
++        for (u32 index = 0; index < textures.size(); ++index) {
++            const auto& texture = textures[index];
++            if (texture.enabled && texture.config.lod.min_level == 0 &&
++                texture.config.lod.max_level == 0 &&
++                (index != 0 || texture.config.type == Pica::TexturingRegs::TextureConfig::Texture2D)) {
++                fixed_lod_zero |= 1U << index;
++            }
++        }
++        // Both sampler LOD bounds are zero. Keep explicit sampling and let Vulkan
++        // apply its normal filters without computing derivatives for an unused LOD.
++        fs_config.texture.fixed_lod_zero.Assign(fixed_lod_zero);
++    }
++    fs_config.texture.use_tev_output_directly.Assign(use_rgds_shader_fast_paths);
++    fs_config.lighting.simplify_lut_address.Assign(use_rgds_shader_fast_paths);
+     fs_config.framebuffer.omit_frag_depth.Assign(omit_frag_depth);
+     if (use_scissor_rect) {
+         fs_config.framebuffer.scissor_test_mode.Assign(Pica::RasterizerRegs::ScissorMode::Disabled);
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
+@@ -35,7 +35,7 @@
+         const Pica::RegsInternal& regs, Pica::ShaderSetup& setup, const VertexLayout& layout);
+     std::optional<std::pair<u64, Shader* const>> UseFragmentShader(
+         const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user,
+-        bool omit_frag_depth, bool use_scissor_rect);
++        bool omit_frag_depth, bool use_scissor_rect, bool use_rgds_shader_fast_paths);
+     std::optional<std::pair<u64, Shader* const>> UseFixedGeometryShader(
+         const Pica::RegsInternal& regs);
+ 
+--- a/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
+@@ -1711,6 +1711,12 @@
+         }
+     }
+ 
++    if (texture_unit < 3 && ((config.texture.fixed_lod_zero >> texture_unit) & 1U)) {
++        const u32 texcoord_num =
++            texture_unit == 2 && config.texture.texture2_use_coord1 ? 1 : texture_unit;
++        out += fmt::format("return textureLod(tex{}, texcoord{}, 0.0);\n}}", texture_unit, texcoord_num);
++        return;
++    }
+     switch (texture_unit) {
+     case 0:
+         switch (config.texture.texture0_type) {
+--- a/src/video_core/shader/generator/pica_fs_config.h
++++ b/src/video_core/shader/generator/pica_fs_config.h
+@@ -169,6 +169,8 @@
+         BitField<12, 3, Pica::TexturingRegs::FogMode> fog_mode;
+         BitField<15, 1, u32> fog_flip;
+         BitField<16, 1, u32> shadow_texture_orthographic;
++        BitField<17, 3, u32> fixed_lod_zero;
++        BitField<21, 1, u32> use_tev_output_directly;
+     };
+     std::array<TextureBorder, 3> texture_border_color{};
+     std::array<TevStageConfigRaw, 6> tev_stages{};
+@@ -209,6 +211,7 @@
+                                    FIELD_HASH(fog_flip), FIELD_HASH(shadow_texture_orthographic),
+                                    FIELD_HASH(texture_border_color), FIELD_HASH(tev_stages),
+                                    FIELD_HASH(requested_wrap),
++                                   FIELD_HASH(fixed_lod_zero), FIELD_HASH(use_tev_output_directly),
+ 
+                                    // nested layout
+                                    TextureBorder::StructHash(), TevStageConfigRaw::StructHash(),
+@@ -299,6 +302,7 @@
+         BitField<20, 1, u32> shadow_invert;
+         BitField<21, 1, u32> shadow_alpha;
+         BitField<22, 2, u32> shadow_selector;
++        BitField<27, 1, u32> simplify_lut_address;
+     };
+     LutConfig lut_d0{};
+     LutConfig lut_d1{};
+@@ -326,6 +330,7 @@
+             FIELD_HASH(enable_secondary_alpha), FIELD_HASH(enable_shadow),
+             FIELD_HASH(shadow_primary), FIELD_HASH(shadow_secondary), FIELD_HASH(shadow_invert),
+             FIELD_HASH(shadow_alpha), FIELD_HASH(shadow_selector), FIELD_HASH(lut_d0),
++            FIELD_HASH(simplify_lut_address),
+             FIELD_HASH(lut_d1), FIELD_HASH(lut_sp), FIELD_HASH(lut_fr), FIELD_HASH(lut_rr),
+             FIELD_HASH(lut_rg), FIELD_HASH(lut_rb), FIELD_HASH(lights),
+ 
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -78,7 +78,11 @@
+         break;
+     }
+ 
+-    Id color{Byteround(combiner_output, 4)};
++    // After the last TEV stage, each channel is already on the 8-bit grid.
++    // Fog is applied afterwards and still needs the final output rounding.
++    const bool tev_output_is_final = config.texture.use_tev_output_directly &&
++                                     config.texture.fog_mode == TexturingRegs::FogMode::None;
++    Id color{tev_output_is_final ? combiner_output : Byteround(combiner_output, 4)};
+     switch (config.framebuffer.logic_op) {
+     case FramebufferRegs::LogicOp::Clear:
+         color = ConstF32(0.f, 0.f, 0.f, 0.f);
+@@ -336,20 +340,35 @@
+     }
+ 
+     const auto lookup_lighting_lut_unsigned = [this](Id lut_index, Id pos) -> Id {
+-        const Id pos_floor{OpFloor(f32_id, OpFMul(f32_id, pos, ConstF32(256.f)))};
++        const Id scaled{OpFMul(f32_id, pos, ConstF32(256.f))};
++        const Id pos_floor{OpFloor(f32_id, scaled)};
+         const Id index_float{OpFClamp(f32_id, pos_floor, ConstF32(0.f), ConstF32(255.f))};
+         const Id index{OpConvertFToS(i32_id, index_float)};
+-        const Id neg_index{OpFNegate(f32_id, OpConvertSToF(f32_id, index))};
+-        const Id delta{OpFma(f32_id, pos, ConstF32(256.f), neg_index)};
++        // Power-of-two scaling is exact in the LUT input range. Use the
++        // scaled coordinate and clamped index directly for interpolation.
++        const Id delta{config.lighting.simplify_lut_address
++                           ? OpFSub(f32_id, scaled, index_float)
++                           : OpFma(f32_id, pos, ConstF32(256.f),
++                                   OpFNegate(f32_id, OpConvertSToF(f32_id, index)))};
+         return LookupLightingLUT(lut_index, index, delta);
+     };
+ 
+     const auto lookup_lighting_lut_signed = [this](Id lut_index, Id pos) -> Id {
+-        const Id pos_floor{OpFloor(f32_id, OpFMul(f32_id, pos, ConstF32(128.f)))};
++        const Id scaled{OpFMul(f32_id, pos, ConstF32(128.f))};
++        const Id pos_floor{OpFloor(f32_id, scaled)};
+         const Id index_float{OpFClamp(f32_id, pos_floor, ConstF32(-128.f), ConstF32(127.f))};
+         const Id index{OpConvertFToS(i32_id, index_float)};
+-        const Id neg_index{OpFNegate(f32_id, OpConvertSToF(f32_id, index))};
+-        const Id delta{OpFma(f32_id, pos, ConstF32(128.f), neg_index)};
++        // Power-of-two scaling is exact in the LUT input range. Use the
++        // scaled coordinate and clamped index directly for interpolation.
++        const Id delta{config.lighting.simplify_lut_address
++                           ? OpFSub(f32_id, scaled, index_float)
++                           : OpFma(f32_id, pos, ConstF32(128.f),
++                                   OpFNegate(f32_id, OpConvertSToF(f32_id, index)))};
++        if (config.lighting.simplify_lut_address) {
++            // Signed LUT indices wrap within the 256-entry table.
++            return LookupLightingLUT(lut_index, OpBitwiseAnd(i32_id, index, ConstS32(255)),
++                                     delta);
++        }
+         const Id increment{
+             OpSelect(i32_id, OpSLessThan(bool_id, index, ConstS32(0)), ConstS32(256), ConstS32(0))};
+         return LookupLightingLUT(lut_index, OpIAdd(i32_id, index, increment), delta);
+@@ -980,6 +999,10 @@
+     // (See OpenGL 4.6 spec, 8.14.1 - Scale Factor and Level-of-Detail)
+     const auto sample_lod = [&](Id tex_id) {
+         const Id sampled_image{OpLoad(TypeSampledImage(image2d_id), tex_id)};
++        if ((config.texture.fixed_lod_zero >> texture_unit) & 1U) {
++            return OpImageSampleExplicitLod(vec_ids.Get(4), sampled_image, texcoord,
++                                            spv::ImageOperandsMask::Lod, ConstF32(0.f));
++        }
+         const Id tex_image{OpImage(image2d_id, sampled_image)};
+         const Id tex_size{OpImageQuerySizeLod(ivec_ids.Get(2), tex_image, ConstS32(0))};
+         const Id coord{OpFMul(vec_ids.Get(2), texcoord, OpConvertSToF(vec_ids.Get(2), tex_size))};

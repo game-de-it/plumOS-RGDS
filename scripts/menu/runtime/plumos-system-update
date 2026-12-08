@@ -1,0 +1,82 @@
+#!/bin/sh
+set -eu
+
+root=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+data=${PLUMOS_USERDATA_ROOT:-/storage/user}
+package=$(dirname "$(dirname "$(readlink -f "$0")")")
+inbox=$data/Updates
+image=$inbox/plumOS-RGDS-runtime.squashfs
+manifest=$inbox/plumOS-RGDS-runtime.sha256
+signature=$inbox/plumOS-RGDS-runtime.sig
+active=${root%/*}/emulators.squashfs
+key=$package/share/rgds-network/update-ed25519.pem
+tools=$package/share/rgds-network
+export LD_LIBRARY_PATH=$tools/lib
+
+case ${1:-} in check|request-latest) ;; *) exit 2 ;; esac
+action=$1
+fail() { printf 'RGDS update: %s\n' "$*" >&2; exit 1; }
+[ -s "$image" ] && [ -s "$manifest" ] && [ -s "$signature" ] ||
+    fail 'Place the signed RGDS runtime bundle in the SD card Updates directory'
+[ -r "$key" ] || fail 'Update signing key is missing'
+umask 077
+exec 9>"${root%/*}/runtime-update.lock"
+"$root/bin/flock" -n 9 || fail 'Another update is running'
+scratch=$(mktemp -d "${PLUMOS_RUNTIME_ROOT:-/run/plumos-rgds}/verify-update.XXXXXX")
+trap 'rm -rf "$scratch"; rm -f "${next:-}" "${staged_next:-}"' EXIT
+trap 'exit 1' HUP INT TERM
+cp "$manifest" "$scratch/manifest"
+cp "$signature" "$scratch/signature"
+"$tools/bin/openssl" pkeyutl -verify -pubin -inkey "$key" -rawin \
+    -in "$scratch/manifest" -sigfile "$scratch/signature" >/dev/null 2>&1 ||
+    fail 'Invalid Ed25519 signature'
+IFS=' ' read -r hash abi extra <"$scratch/manifest"
+[ "${#hash}" -eq 64 ] && [ "$abi" = rgds-plumos-v1 ] && [ -z "${extra:-}" ] ||
+    fail 'Invalid RGDS update manifest'
+case $hash in *[!0-9a-f]*) fail 'Invalid SHA-256' ;; esac
+verify_image() {
+    actual=$(sha256sum "$1") || return 1
+    [ "${actual%% *}" = "$hash" ]
+}
+verify_image "$image" || fail 'SHA-256 mismatch'
+[ "$("$tools/bin/unsquashfs" -cat "$image" RUNTIME_ABI)" = rgds-plumos-v1 ] ||
+    fail 'Incompatible SquashFS runtime'
+version=$("$tools/bin/unsquashfs" -cat "$image" VERSION)
+[ -n "$version" ] || fail 'Runtime VERSION is missing'
+printf 'Verified RGDS runtime %s (%s)\n' "$version" "$hash"
+[ "$action" = request-latest ] || exit 0
+
+mkdir -p "$inbox/.installed"
+staged=$inbox/.installed/$hash.squashfs
+if ! verify_image "$staged" 2>/dev/null; then
+    staged_next=$staged.part.$$
+    cp "$image" "$staged_next" || fail 'Cannot stage update on the SD card'
+    verify_image "$staged_next" || fail 'Staged update failed verification'
+    sync
+    mv -f "$staged_next" "$staged"
+fi
+if [ "$(readlink "$active" || :)" = "$staged" ]; then
+    fail 'This runtime is already selected'
+fi
+previous_source=$active
+if [ ! -f "$previous_source" ]; then
+    previous_source=/usr/lib/plumos-rgds/emulators.squashfs
+fi
+[ -f "$previous_source" ] || fail 'Current runtime is missing'
+next=$active.next.$$
+previous_hash=$(sha256sum "$previous_source" | cut -d ' ' -f 1)
+previous=$inbox/.installed/$previous_hash.squashfs
+if ! [ "$(sha256sum "$previous" 2>/dev/null | cut -d ' ' -f 1)" = "$previous_hash" ]; then
+    staged_next=$previous.part.$$
+    cp "$previous_source" "$staged_next" || fail 'Cannot back up the current runtime'
+    [ "$(sha256sum "$staged_next" | cut -d ' ' -f 1)" = "$previous_hash" ] ||
+        fail 'Previous runtime did not copy cleanly'
+    sync
+    mv -f "$staged_next" "$previous"
+fi
+ln -s "$previous" "$next"
+mv -fT "$next" "$active.previous"
+ln -s "$staged" "$next"
+mv -fT "$next" "$active"
+sync
+printf 'Staged %s for next boot; previous runtime recorded at %s.previous\n' "$version" "$active"

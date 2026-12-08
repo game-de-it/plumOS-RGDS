@@ -1,0 +1,119 @@
+#!/bin/sh
+set -eu
+
+profile=$1
+rom=$2
+case "$profile" in
+    drastic64|dsperate) engine=$profile ;;
+    dsperate-malisx2) engine=dsperate ;;
+    *) exit 2 ;;
+esac
+root=$PLUMOS_ROOT
+runtime=$root/emulator/standalone/$engine
+factory=$root/factory-defaults/standalone/$engine
+config=$root/config/standalone/$engine
+saves=$root/saves/$engine
+states=$root/states/$engine
+run=$PLUMOS_RUNTIME_ROOT/standalone/$profile
+log=$root/logs/$profile.log
+cpu_control=$root/bin/plumos-cpu-control
+mkdir -p "$config" "$saves" "$states" "$run" "$root/logs"
+
+initialize_config() {
+    if [ ! -s "$2" ]; then
+        cp "$1" "$2.next"
+        mv -f "$2.next" "$2"
+    fi
+}
+
+export LD_LIBRARY_PATH="$root/emulator/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export SDL_GAMECONTROLLERCONFIG="${PLUMOS_SDL_GAMECONTROLLERCONFIG:-}"
+export SDL_AUDIODRIVER=alsa AUDIODEV=plumos_output
+
+# Match the other standalone launchers and restore the FE's CPU policy on exit.
+snapshot=$run/cpu.$$
+cleanup() {
+    if [ -f "$snapshot" ]; then "$cpu_control" restore "$snapshot" || :; fi
+    if [ -n "${session:-}" ]; then rm -rf "$session"; fi
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if "$cpu_control" snapshot "$snapshot"; then
+    "$cpu_control" apply "${PLUMOS_STANDALONE_CPU_POLICY:-schedutil}" || :
+fi
+
+rc=0
+case "$profile" in
+    drastic64)
+        initialize_config "$factory/drastic.cfg" "$config/drastic.cfg"
+        # Move the old default UI assignments to the physical A/B positions.
+        for cfg in "$config/drastic.cfg" "$config/$(basename "${rom%.*}").cfg"; do
+            [ -f "$cfg" ] || continue
+            if grep -Fxq 'controls_b[CONTROL_INDEX_UI_SELECT] = 1025' "$cfg" &&
+               grep -Fxq 'controls_b[CONTROL_INDEX_UI_BACK] = 1026' "$cfg" &&
+               grep -Fxq 'controls_b[CONTROL_INDEX_UI_EXIT] = 1024' "$cfg"; then
+                sed -e 's/^controls_b\[CONTROL_INDEX_UI_SELECT\] = 1025$/controls_b[CONTROL_INDEX_UI_SELECT] = 1024/' \
+                    -e 's/^controls_b\[CONTROL_INDEX_UI_BACK\] = 1026$/controls_b[CONTROL_INDEX_UI_BACK] = 1025/' \
+                    -e 's/^controls_b\[CONTROL_INDEX_UI_EXIT\] = 1024$/controls_b[CONTROL_INDEX_UI_EXIT] = 1026/' \
+                    "$cfg" >"$cfg.next"
+                mv -f "$cfg.next" "$cfg"
+            fi
+        done
+        session=$(mktemp -d "$run/session.XXXXXX")
+        ln -s "$config" "$session/config"
+        ln -s "$saves" "$session/backup"
+        ln -s "$states" "$session/savestates"
+        ln -s "$runtime/system" "$session/system"
+        ln -s "$runtime/game_database.xml" "$session/game_database.xml"
+        cd "$session"
+        export LD_LIBRARY_PATH="$runtime/compat:$LD_LIBRARY_PATH"
+        export SDL_VIDEODRIVER=dummy SDL_JOYSTICK_DEVICE="${PLUMOS_INPUT_EVENT:-/dev/input/event3}"
+        export DSFLIP_CARD="${PLUMOS_DRM_DEVICE:-/dev/dri/card0}" DSFLIP_TOP=DSI-1
+        export DSFLIP_TOUCH=fe5e0000.i2c DSFLIP_HANDOVER=none
+        export DSFLIP_CPUGOV=0 DSFLIP_GPU_CLOCKS=0 DSFLIP_AUDIO_RATE=0
+        export DSFLIP_MENU=1 DSFLIP_MENU_FONT="$root/fonts/default.otf"
+        export DSFLIP_STATUS_CARD=0 DSFLIP_SHADER=none
+        export DSFLIP_STATE="$run/state" DSFLIP_LOG="$run/superdrastic.log"
+        export DSFLIP_DATA="$config/data" DSFLIP_TAP_FIFO="$session/tap"
+        LD_PRELOAD="$runtime/libsuperdrastic.so" "$runtime/drastic" "$rom" >"$log" 2>&1 || rc=$?
+        # The upstream exit chord ends the closed core with SIGKILL.
+        if [ "$rc" -eq 137 ] && grep -q 'exit combo.*quitting' "$run/superdrastic.log"; then
+            rc=0
+        fi
+        ;;
+    dsperate|dsperate-malisx2)
+        initialize_config "$factory/dsperate.ini" "$config/dsperate.ini"
+        "$root/bin/plumos-rgds-dsperate-menu" "$config/dsperate.ini"
+        mali=$root/emulator/lib/libmali.so.1
+        export SDL_VIDEODRIVER=kmsdrm SDL_VIDEO_GL_DRIVER="$mali" SDL_VIDEO_EGL_DRIVER="$mali"
+        export DS_DUAL_SCREENS='upper=0,lower=1:gt9xx-0'
+        export XDG_CACHE_HOME="$config/cache"
+        bios=$PLUMOS_BIOS_ROOT
+        set -- "$rom" --config "$config/dsperate.ini" --dual-window --fullscreen --sink kms \
+            --no-gpu-present --frameskip 0 --saves "$saves" --states "$states"
+        if [ "$profile" = dsperate-malisx2 ]; then
+            # Reuse the Vulkan loader and MaliSX2 ICD already packaged for PPSSPP.
+            vulkan=$root/emulator/standalone/ppsspp/vulkan
+            icd=$vulkan/malisx2_icd.json
+            if [ ! -s "$icd" ] || [ ! -s "$vulkan/libvulkan.so.1" ] ||
+                [ ! -s "$vulkan/libvulkan_malisx2.so" ]; then
+                printf 'DSperate: MaliSX2 Vulkan runtime is missing\n' >&2
+                exit 1
+            fi
+            unset VK_ADD_DRIVER_FILES
+            export VK_DRIVER_FILES="$icd" VK_ICD_FILENAMES="$icd"
+            export LD_LIBRARY_PATH="$vulkan:$LD_LIBRARY_PATH"
+            set -- "$@" --gpu3d --gpu3d-scale 1
+        else
+            set -- "$@" --no-gpu3d
+        fi
+        [ ! -s "$bios/bios9.bin" ] || set -- "$@" --bios9 "$bios/bios9.bin"
+        [ ! -s "$bios/bios7.bin" ] || set -- "$@" --bios7 "$bios/bios7.bin"
+        [ ! -s "$bios/firmware.bin" ] || set -- "$@" --firmware "$bios/firmware.bin"
+        LD_PRELOAD="$mali" "$runtime/dsperate" "$@" >"$log" 2>&1 || rc=$?
+        ;;
+esac
+printf 'exit_status=%s\n' "$rc" >>"$log"
+exit "$rc"

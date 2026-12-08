@@ -1,0 +1,121 @@
+#!/bin/sh
+set -eu
+
+payload=/usr/lib/plumos-rgds
+factory=$payload/frontend
+if [ "${1:-}" = --prepare ]; then
+    mkdir -p "$PLUMOS_ROOT"
+    package_mount=$PLUMOS_RUNTIME_ROOT/emulators
+    state=${PLUMOS_ROOT%/*}
+    active=$state/emulators.squashfs
+    selected=$(readlink "$active" 2>/dev/null || :)
+    case "$selected" in
+        /storage/user/Updates/.installed/*.squashfs)
+            filename=${selected##*/}
+            hash=${filename%.squashfs}
+            case "$hash" in *[!0-9a-f]*|'') hash= ;; esac
+            if [ "${#hash}" -eq 64 ] && ! grep -qs " $package_mount " /proc/mounts; then
+                if [ -f "$selected" ] && cp "$selected" "$active.promoting" &&
+                   [ "$(sha256sum "$active.promoting" | cut -d ' ' -f 1)" = "$hash" ]; then
+                    sync
+                    mv -fT "$active.promoting" "$active"
+                    sync
+                else
+                    rm -f "$active.promoting"
+                    selected=
+                fi
+            fi
+            ;;
+        '') selected=$active ;;
+        *) selected=$active ;;
+    esac
+    if [ -n "$selected" ]; then selected=$active; fi
+    for package in "$selected" "$active.previous" "$payload/emulators.squashfs"; do
+        [ -s "$package" ] || continue
+        mkdir -p "$package_mount"
+        if ! grep -qs " $package_mount " /proc/mounts; then
+            mount -t squashfs -o loop,ro,nodev,nosuid "$package" "$package_mount" || continue
+        fi
+        if [ "$(cat "$package_mount/RUNTIME_ABI" 2>/dev/null)" = rgds-plumos-v1 ] &&
+           [ -x "$package_mount/bin/plumos-controller-ui" ]; then
+            factory=$package_mount
+            break
+        fi
+        umount "$package_mount" || break
+    done
+    link_factory() {
+        source=$1
+        target=$2
+        if [ -L "$target" ]; then
+            case "$(readlink "$target")" in
+                "$payload/frontend/"*|"$package_mount/"*) ;;
+                *) return 0 ;;
+            esac
+        elif [ -e "$target" ]; then
+            return 0
+        fi
+        if [ -e "$source" ]; then
+            ln -sfnT "$source" "$target"
+        elif [ -L "$target" ]; then
+            rm -f "$target"
+        fi
+    }
+    for directory in bin cores factory-defaults fonts info picoarch retroarch share themes licenses apps components emulator frontend lib VERSION COMPAT_VENDOR RUNTIME_ABI; do
+        link_factory "$factory/$directory" "$PLUMOS_ROOT/$directory"
+    done
+    mkdir -p "$PLUMOS_ROOT/config/frontend" "$PLUMOS_ROOT/config/system" "$PLUMOS_ROOT/state/frontend" \
+        "$PLUMOS_ROOT/logs" "$PLUMOS_ROOT/saves" "$PLUMOS_ROOT/states"
+    for file in "$factory/config/frontend/"*; do
+        [ -f "$file" ] || continue
+        link_factory "$file" "$PLUMOS_ROOT/config/frontend/${file##*/}"
+    done
+    for name in frontend system; do
+        file=$PLUMOS_ROOT/config/$name/settings.json
+        if [ ! -s "$file" ]; then
+            cp "$factory/factory-defaults/$name/settings.json" "$file.new"
+            mv "$file.new" "$file"
+        fi
+    done
+    exit 0
+fi
+
+export PLUMOS_DEVICE_ID=rgds PLUMOS_DEVICE_NAME=RGDS PLUMOS_FRONTEND_MODE=manual
+export PLUMOS_BUSYBOX=/bin/busybox PLUMOS_USERDATA_ROOT=$PLUMOS_SDCARD_ROOT
+if [ -x "$PLUMOS_ROOT/bin/busybox" ]; then
+    PLUMOS_BUSYBOX=$PLUMOS_ROOT/bin/busybox
+    export PATH="$PLUMOS_ROOT/bin:$PATH"
+    export LD_LIBRARY_PATH="$PLUMOS_ROOT/emulator/lib"
+fi
+export PLUMOS_CONTROLLER_CPU_DEFAULT=0
+export PLUMOS_FE_ANALOG_NAVIGATION=0
+export PLUMOS_INPUT_TRACE_PATH=$PLUMOS_RUNTIME_ROOT/input.log
+export PLUMOS_ACTION_TRACE_PATH=$PLUMOS_RUNTIME_ROOT/frontend-actions.log
+export PLUMOS_SAFE_HOTKEYD_AUTOSTART=0
+mkdir -p "$PLUMOS_RUNTIME_ROOT/frontend"
+
+pad=
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    for device in /sys/class/input/event*/device/name; do
+        case "$(cat "$device" 2>/dev/null || :)" in
+            ANBERNIC-rk3568-keys|gpio-keys-polled)
+                path=${device%/device/name}
+                pad=/dev/input/${path##*/}
+                ;;
+        esac
+    done
+    [ ! -c "$pad" ] || break
+    sleep 0.3
+done
+if [ -z "$pad" ]; then
+    echo "plumOS RGDS: controller not detected; providing console input"
+    pad=/dev/null
+fi
+export PLUMOS_INPUT_EVENT=$pad
+export PLUMOS_SDL_GAMECONTROLLERCONFIG='19000000010000000100000000010000,RGDS,a:b0,b:b1,x:b3,y:b2,leftshoulder:b4,rightshoulder:b5,back:b6,start:b7,guide:b8,lefttrigger:b9,righttrigger:b10,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,leftx:a0,lefty:a1,rightx:a2,righty:a3,platform:Linux,'
+printf 'plumOS RGDS: DRM=%s input=%s\n' "${PLUMOS_DRM_DEVICE:-missing}" "$pad"
+if [ ! -e "$PLUMOS_RUNTIME_ROOT/scanned" ]; then
+    if timeout 4 "$PLUMOS_ROOT/bin/plumos-library-scan" --defer-thumbnails; then
+        touch "$PLUMOS_RUNTIME_ROOT/scanned"
+    fi
+fi
+exec "$PLUMOS_ROOT/bin/plumos-controller-ui" --renderer fbdev --event "$pad"

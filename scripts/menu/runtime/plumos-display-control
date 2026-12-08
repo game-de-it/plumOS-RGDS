@@ -1,0 +1,56 @@
+#!/bin/sh
+set -eu
+
+first=/sys/class/backlight/backlight
+second=/sys/class/backlight/backlight1
+root=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+runtime=${PLUMOS_RUNTIME_ROOT:-/run/plumos-rgds}/display
+[ -w "$first/brightness" ] && [ -w "$second/brightness" ] || exit 1
+
+valid_level() { case $1 in [1-9]|1[0-9]|20) return 0 ;; *) return 1 ;; esac; }
+
+current() {
+    if [ -r "$runtime/brightness" ] && read -r previous <"$runtime/brightness" && valid_level "$previous"; then
+        printf '%s\n' "$previous"
+    else
+        raw=$(cat "$first/brightness")
+        maximum=$(cat "$first/max_brightness")
+        [ "$maximum" -gt 1 ] || return 1
+        [ "$raw" -ge 1 ] || raw=1
+        printf '%s\n' "$((1 + ((raw - 1) * 19 + (maximum - 1) / 2) / (maximum - 1)))"
+    fi
+}
+
+apply() {
+    valid_level "$1" || return 2
+    old=$(cat "$first/brightness")
+    for lamp in "$first" "$second"; do
+        maximum=$(cat "$lamp/max_brightness")
+        raw=$((1 + (maximum - 1) * ($1 - 1) / 19))
+        if ! printf '%s\n' "$raw" >"$lamp/brightness"; then
+            printf '%s\n' "$old" >"$first/brightness" || :
+            return 1
+        fi
+    done
+    printf '%s\n' "$1" >"$runtime/brightness.next"
+    mv -f "$runtime/brightness.next" "$runtime/brightness"
+}
+
+mkdir -p "$runtime"
+exec 9>"$runtime/control.lock"
+"$root/bin/flock" -x 9
+case ${1:-status} in
+    status)
+        printf 'backend=RGDS dual backlight\nbrightness=%s\nupper=%s\nlower=%s\n' \
+            "$(current)" "$(cat "$first/brightness")" "$(cat "$second/brightness")" ;;
+    apply) apply "${2:-}" ;;
+    up|down)
+        level=$(current)
+        case $1 in
+            up) [ "$level" -ge 20 ] || level=$((level + 1)) ;;
+            down) [ "$level" -le 1 ] || level=$((level - 1)) ;;
+        esac
+        apply "$level"
+        "$root/bin/plumos-system-setting-write" brightness "$level" ;;
+    *) exit 2 ;;
+esac

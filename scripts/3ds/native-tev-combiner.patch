@@ -1,0 +1,123 @@
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -182,43 +182,64 @@
+         for (u32 index = 0; index < stages.size(); ++index) {
+             const auto& stage = stages[index];
+             const u32 color = stage.const_color;
+-            if (color != (color & 0x01010101u) * 255u) {
++            const auto live_constant_channels = [index](
++                Operation op, std::array<Source, 3> sources, std::array<u32, 3> channels) {
++                const bool uses_third = op == Operation::Lerp ||
++                    op == Operation::MultiplyThenAdd || op == Operation::AddThenMultiply;
++                const size_t count = op == Operation::Replace ? 1 : uses_third ? 3 : 2;
++                u32 mask = 0;
++                for (size_t operand = 0; operand < count; ++operand) {
++                    const Source source = index == 0 && sources[operand] == Source::Previous
++                        ? sources[2] : sources[operand];
++                    if (source == Source::Constant) {
++                        mask |= channels[operand];
++                    }
++                }
++                return mask;
++            };
++            const auto color_channels = [](Tev::ColorModifier modifier) {
++                using Modifier = Tev::ColorModifier;
++                switch (static_cast<Modifier>(static_cast<u32>(modifier) & ~1u)) {
++                case Modifier::SourceColor: return 0x7u;
++                case Modifier::SourceAlpha: return 0x8u;
++                case Modifier::SourceRed: return 0x1u;
++                case Modifier::SourceGreen: return 0x2u;
++                case Modifier::SourceBlue: return 0x4u;
++                default: return 0u;
++                }
++            };
++            const auto alpha_channel = [](Tev::AlphaModifier modifier) {
++                constexpr std::array<u32, 4> masks{0x8u, 0x1u, 0x2u, 0x4u};
++                return masks[static_cast<u32>(modifier) >> 1];
++            };
++            u32 live = live_constant_channels(
++                stage.color_op, {stage.color_source1, stage.color_source2, stage.color_source3},
++                {color_channels(stage.color_modifier1), color_channels(stage.color_modifier2),
++                  color_channels(stage.color_modifier3)});
++            if (stage.color_op != Operation::Dot3_RGBA) {
++                live |= live_constant_channels(
++                    stage.alpha_op, {stage.alpha_source1, stage.alpha_source2, stage.alpha_source3},
++                    {alpha_channel(stage.alpha_modifier1), alpha_channel(stage.alpha_modifier2),
++                      alpha_channel(stage.alpha_modifier3)});
++            }
++            if (live == 0) {
+                 continue;
+             }
+-
+-            const auto reads_constant = [index](Operation operation, std::array<Source, 3> inputs) {
+-                const auto is_constant = [&](Source source) {
+-                    if (index == 0 && source == Source::Previous) {
+-                        source = inputs[2];
++            u32 known = 0;
++            u32 ones = 0;
++            const bool all_endpoints = color == (color & 0x01010101u) * 255u;
++            for (u32 channel = 0; channel < 4; ++channel) {
++                const u32 bit = 1u << channel;
++                const u32 byte = (color >> (8 * channel)) & 0xffu;
++                if ((all_endpoints || (live & bit)) && (byte == 0 || byte == 255)) {
++                    known |= bit;
++                    if (byte == 255) {
++                        ones |= bit;
+                     }
+-                    return source == Source::Constant;
+-                };
+-                if (is_constant(inputs[0])) {
+-                    return true;
+-                }
+-                if (operation == Operation::Replace) {
+-                    return false;
+-                }
+-                if (is_constant(inputs[1])) {
+-                    return true;
+-                }
+-                return (operation == Operation::Lerp || operation == Operation::MultiplyThenAdd ||
+-                        operation == Operation::AddThenMultiply) && is_constant(inputs[2]);
+-            };
+-            const bool color_reads_constant = reads_constant(
+-                stage.color_op, {stage.color_source1, stage.color_source2, stage.color_source3});
+-            const bool alpha_reads_constant = stage.color_op != Operation::Dot3_RGBA &&
+-                reads_constant(stage.alpha_op,
+-                               {stage.alpha_source1, stage.alpha_source2, stage.alpha_source3});
+-            if (!color_reads_constant && !alpha_reads_constant) {
+-                continue;
+-            }
+-
+-            // Bit 4 enables the specialization. The low four bits encode
+-            // which channels are exactly one instead of zero.
+-            const u32 mask = (color & 1u) | ((color >> 7) & 2u) |
+-                             ((color >> 14) & 4u) | ((color >> 21) & 8u);
+-            fs_config.texture.tev_stages[index].endpoint_color = 0x10u | mask;
++                }
++            }
++            fs_config.texture.tev_stages[index].endpoint_color =
++                (all_endpoints ? 0x10u : known << 8) | ones;
+         }
+     }
+     const auto fs_config_hash = fs_config.Hash();
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -1540,7 +1540,18 @@
+                             static_cast<float>((literal >> 2) & 1u),
+                             static_cast<float>((literal >> 3) & 1u));
+         }
+-        return GetShaderDataMember(vec_ids.Get(4), ConstS32(25), ConstS32(index));
++        const Id uniform = GetShaderDataMember(vec_ids.Get(4), ConstS32(25), ConstS32(index));
++        const u32 known = (literal >> 8) & 0xfu;
++        if (known == 0) {
++            return uniform;
++        }
++        const Id endpoints = ConstF32(static_cast<float>(literal & 1u),
++                                     static_cast<float>((literal >> 1) & 1u),
++                                     static_cast<float>((literal >> 2) & 1u),
++                                     static_cast<float>((literal >> 3) & 1u));
++        return OpVectorShuffle(vec_ids.Get(4), uniform, endpoints, (known & 1u) ? 4 : 0,
++                               (known & 2u) ? 5 : 1, (known & 4u) ? 6 : 2,
++                               (known & 8u) ? 7 : 3);
+     }
+     case Source::Previous:
+         return combiner_output;

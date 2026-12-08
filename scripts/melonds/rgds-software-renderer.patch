@@ -1,0 +1,336 @@
+--- a/Makefile
++++ b/Makefile
+@@ -489,7 +489,7 @@
+ ifeq ($(DEBUG), 1)
+    CXXFLAGS += -O0 -g
+ else
+-   CXXFLAGS += -O3 -fno-tree-vectorize # -DNDEBUG
++   CXXFLAGS += -O3 -ftree-vectorize # -DNDEBUG
+ endif
+ 
+ include Makefile.common
+--- a/src/GPU2D_Soft.cpp
++++ b/src/GPU2D_Soft.cpp
+@@ -784,6 +784,20 @@
+         memset(WindowMask, 0xFF, 256);
+ 
+     ApplySpriteMosaicX();
++    if ((CurUnit->DispCnt & 0x1000) && NumSprites[CurUnit->Num])
++    {
++        const u32* objLine = OBJLine[CurUnit->Num];
++        for (auto& count : SpriteColumnCount)
++            count = 0;
++        for (unsigned x = 0; x < 256; ++x)
++        {
++            const u32 pixel = objLine[x];
++            if (!(pixel & 0x40000) || !(WindowMask[x] & 0x10))
++                continue;
++            const unsigned priority = (pixel >> 16) & 3;
++            SpriteColumns[priority][SpriteColumnCount[priority]++] = x;
++        }
++    }
+     CurBGXMosaicTable = MosaicTable[CurUnit->BGMosaicSize[0]];
+ 
+     switch (CurUnit->DispCnt & 0x7)
+@@ -1592,17 +1606,19 @@
+ template <SoftRenderer::DrawPixel drawPixel>
+ void SoftRenderer::InterleaveSprites(u32 prio)
+ {
+-    u32* objLine = OBJLine[CurUnit->Num];
++    const unsigned priority = (prio >> 16) & 3;
++    const u8* columns = SpriteColumns[priority];
++    const unsigned count = SpriteColumnCount[priority];
++    const u32* objLine = OBJLine[CurUnit->Num];
+     u16* pal = (u16*)&GPU::Palette[CurUnit->Num ? 0x600 : 0x200];
+ 
+     if (CurUnit->DispCnt & 0x80000000)
+     {
+         u16* extpal = CurUnit->GetOBJExtPal();
+ 
+-        for (u32 i = 0; i < 256; i++)
+-        {
+-            if ((objLine[i] & 0x70000) != prio) continue;
+-            if (!(WindowMask[i] & 0x10))        continue;
++        for (unsigned index = 0; index < count; ++index)
++        {
++            const unsigned i = columns[index];
+ 
+             u16 color;
+             u32 pixel = objLine[i];
+@@ -1621,10 +1637,9 @@
+     {
+         // optimized no-extpal version
+ 
+-        for (u32 i = 0; i < 256; i++)
+-        {
+-            if ((objLine[i] & 0x70000) != prio) continue;
+-            if (!(WindowMask[i] & 0x10))        continue;
++        for (unsigned index = 0; index < count; ++index)
++        {
++            const unsigned i = columns[index];
+ 
+             u16 color;
+             u32 pixel = objLine[i];
+@@ -1700,14 +1715,31 @@
+         64, 32, 64, 8
+     };
+ 
+-    for (int bgnum = 0x0C00; bgnum >= 0x0000; bgnum -= 0x0400)
+-    {
+-        for (int sprnum = 127; sprnum >= 0; sprnum--)
+-        {
++    // Bucket visible sprites by priority in descending OAM order.
++    u8 sprites[4][128];
++    unsigned count[4]{};
++    for (int index = 127; index >= 0; --index)
++    {
++        const u16* attrib = &oam[index * 4];
++        const u16 flags = attrib[0];
++        if ((flags & 0x0300) == 0x0200)
++            continue;
++        const bool isWindow = ((flags >> 10) & 3) == 2;
++        const unsigned spriteLine = (flags & 0x1000) && !isWindow ? CurUnit->OBJMosaicY : line;
++        const unsigned size = (flags >> 14) | ((attrib[1] & 0xC000) >> 12);
++        const unsigned height = spriteheight[size] << ((flags & 0x0300) == 0x0300);
++        if (((spriteLine - (flags & 0xFF)) & 0xFF) >= height)
++            continue;
++        const unsigned priority = (attrib[2] >> 10) & 3;
++        sprites[priority][count[priority]++] = index;
++    }
++
++    for (int priority = 3; priority >= 0; --priority)
++    {
++        for (unsigned i = 0; i < count[priority]; ++i)
++        {
++            const int sprnum = sprites[priority][i];
+             u16* attrib = &oam[sprnum*4];
+-
+-            if ((attrib[2] & 0x0C00) != bgnum)
+-                continue;
+ 
+             bool iswin = (((attrib[0] >> 10) & 0x3) == 2);
+ 
+--- a/src/GPU2D_Soft.h
++++ b/src/GPU2D_Soft.h
+@@ -37,6 +37,9 @@
+     u32* _3DLine;
+ 
+     alignas(8) u8 WindowMask[256];
++    u8 SpriteColumns[4][256];
++    unsigned SpriteColumnCount[4];
++
+ 
+     alignas(8) u32 OBJLine[2][256];
+     alignas(8) u8 OBJIndex[2][256];
+--- a/src/GPU3D_Soft.cpp
++++ b/src/GPU3D_Soft.cpp
+@@ -1303,16 +1303,17 @@
+     rp->XR = rp->SlopeR.Step();
+ }
+ 
+-void SoftRenderer::RenderScanline(s32 y, int npolys)
+-{
+-    for (int i = 0; i < npolys; i++)
+-    {
+-        RendererPolygon* rp = &PolygonList[i];
+-        Polygon* polygon = rp->PolyData;
+-
+-        if (y >= polygon->YTop && (y < polygon->YBottom || (y == polygon->YTop && polygon->YBottom == polygon->YTop)))
+-        {
+-            if (polygon->IsShadowMask)
++void SoftRenderer::RenderScanline(s32 y, const u64* active, int wordCount)
++{
++    for (int word = 0; word < wordCount; ++word)
++    {
++        u64 mask = active[word];
++        while (mask)
++        {
++            const unsigned bit = __builtin_ctzll(mask);
++            mask &= mask - 1;
++            RendererPolygon* rp = &PolygonList[word * 64 + bit];
++            if (rp->PolyData->IsShadowMask)
+                 RenderShadowMaskScanline(rp, y);
+             else
+                 RenderPolygonScanline(rp, y);
+@@ -1626,11 +1627,36 @@
+         SetupPolygon(&PolygonList[j++], polygons[i]);
+     }
+ 
+-    RenderScanline(0, j);
+-
+-    for (s32 y = 1; y < 192; y++)
+-    {
+-        RenderScanline(y, j);
++    // A polygon is active on one contiguous set of rows. Keep the list order
++    // within each row so blending and shadow masks retain their original order.
++    constexpr int height = 192;
++    constexpr int words = (sizeof(PolygonList) / sizeof(PolygonList[0]) + 63) / 64;
++    u64 changes[height][words]{};
++    u64 active[words]{};
++    const int wordCount = (j + 63) / 64;
++    for (int i = 0; i < j; ++i)
++    {
++        const Polygon& polygon = *PolygonList[i].PolyData;
++        const int first = std::max(0, polygon.YTop);
++        const int end = std::min(height, polygon.YBottom + (polygon.YBottom == polygon.YTop));
++        if (first >= end) continue;
++        const u64 bit = u64{1} << (i % 64);
++        changes[first][i / 64] ^= bit;
++        if (end < height)
++            changes[end][i / 64] ^= bit;
++    }
++
++    const auto renderRow = [&](int y)
++    {
++        for (int word = 0; word < wordCount; ++word)
++            active[word] ^= changes[y][word];
++        RenderScanline(y, active, wordCount);
++    };
++
++    renderRow(0);
++    for (s32 y = 1; y < height; y++)
++    {
++        renderRow(y);
+         ScanlineFinalPass(y-1);
+ 
+         if (threaded)
+--- a/src/GPU3D_Soft.h
++++ b/src/GPU3D_Soft.h
+@@ -464,7 +464,7 @@
+     void SetupPolygon(RendererPolygon* rp, Polygon* polygon);
+     void RenderShadowMaskScanline(RendererPolygon* rp, s32 y);
+     void RenderPolygonScanline(RendererPolygon* rp, s32 y);
+-    void RenderScanline(s32 y, int npolys);
++    void RenderScanline(s32 y, const u64* active, int wordCount);
+     u32 CalculateFogDensity(u32 pixeladdr);
+     void ScanlineFinalPass(s32 y);
+     void ClearBuffers();
+--- a/src/NDS.cpp
++++ b/src/NDS.cpp
+@@ -916,17 +916,13 @@
+ {
+     u64 ret = SysTimestamp + kMaxIterationCycles;
+ 
+-    u32 mask = SchedListMask;
+-    for (int i = 0; i < Event_MAX; i++)
+-    {
+-        if (!mask) break;
+-        if (mask & 0x1)
+-        {
+-            if (SchedList[i].Timestamp < ret)
+-                ret = SchedList[i].Timestamp;
+-        }
+-
+-        mask >>= 1;
++    u32 mask = SchedListMask & ((u64{1} << Event_MAX) - 1);
++    while (mask)
++    {
++        const unsigned i = __builtin_ctz(mask);
++        if (SchedList[i].Timestamp < ret)
++            ret = SchedList[i].Timestamp;
++        mask &= mask - 1;
+     }
+ 
+     return ret;
+@@ -936,20 +932,16 @@
+ {
+     SysTimestamp = timestamp;
+ 
+-    u32 mask = SchedListMask;
+-    for (int i = 0; i < Event_MAX; i++)
+-    {
+-        if (!mask) break;
+-        if (mask & 0x1)
+-        {
+-            if (SchedList[i].Timestamp <= SysTimestamp)
+-            {
+-                SchedListMask &= ~(1<<i);
+-                SchedList[i].Func(SchedList[i].Param);
+-            }
+-        }
+-
+-        mask >>= 1;
++    u32 mask = SchedListMask & ((u64{1} << Event_MAX) - 1);
++    while (mask)
++    {
++        const unsigned i = __builtin_ctz(mask);
++        if (SchedList[i].Timestamp <= SysTimestamp)
++        {
++            SchedListMask &= ~(u32{1} << i);
++            SchedList[i].Func(SchedList[i].Param);
++        }
++        mask &= mask - 1;
+     }
+ }
+ 
+--- a/src/libretro/platform.cpp
++++ b/src/libretro/platform.cpp
+@@ -1,3 +1,5 @@
++#include <cerrno>
++#include <semaphore.h>
+ #include <cstdio>
+ #include <cstring>
+ #include <string>
+@@ -109,47 +111,37 @@
+ 
+    void Semaphore_Reset(Semaphore *sema)
+    {
+-   #ifdef HAVE_THREADS
+-      while (ssem_get((ssem_t*)sema) > 0) {
+-        ssem_trywait((ssem_t*)sema);
+-      }
+-   #endif
++      while (sem_trywait(reinterpret_cast<sem_t*>(sema)) == 0 || errno == EINTR) {}
+    }
+ 
+    void Semaphore_Post(Semaphore *sema, int count)
+    {
+-   #ifdef HAVE_THREADS
+-       for (int i = 0; i < count; i++)
+-      {
+-         ssem_signal((ssem_t*)sema);
+-      }
+-   #endif
++      for (int i = 0; i < count; ++i)
++         sem_post(reinterpret_cast<sem_t*>(sema));
+    }
+ 
+    void Semaphore_Wait(Semaphore *sema)
+    {
+-   #ifdef HAVE_THREADS
+-      ssem_wait((ssem_t*)sema);
+-   #endif
++      while (sem_wait(reinterpret_cast<sem_t*>(sema)) < 0 && errno == EINTR) {}
+    }
+ 
+    void Semaphore_Free(Semaphore *sema)
+    {
+-   #ifdef HAVE_THREADS
+-      ssem_t *sem = (ssem_t*)sema;
+-      if (sem)
+-         ssem_free(sem);
+-   #endif
++      if (sema)
++      {
++         auto* sem = reinterpret_cast<sem_t*>(sema);
++         sem_destroy(sem);
++         delete sem;
++      }
+    }
+ 
+    Semaphore *Semaphore_Create()
+    {
+-   #ifdef HAVE_THREADS
+-      ssem_t *sem = ssem_new(0);
+-      if (sem)
+-         return (Semaphore*)sem;
+-   #endif
+-      return NULL;
++      auto *sem = new sem_t;
++      if (sem_init(sem, 0, 0) == 0)
++         return reinterpret_cast<Semaphore*>(sem);
++      delete sem;
++      return nullptr;
+    }
+ 
+    Mutex* Mutex_Create()

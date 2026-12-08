@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+root=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+settings=$root/config/system/settings.json
+[ "$#" -eq 2 ] || exit 2
+case $1 in brightness|volume) ;; *) exit 2 ;; esac
+case $2 in [0-9]|1[0-9]|20) ;; *) exit 2 ;; esac
+exec 8>"$settings.lock"
+"$root/bin/flock" -x 8
+next=$(mktemp "$settings.next.XXXXXX")
+trap 'rm -f "$next"' EXIT
+awk -v key="$1" -v level="$2" '
+    { json = json $0 "\n" }
+    END {
+        field = "\"" key "\""
+        if (!sub(field "[[:space:]]*:[[:space:]]*[0-9]+", field ": " level, json)) {
+            sub(/[[:space:]]+$/, "", json)
+            if (json !~ /^[[:space:]]*\{/ || !sub(/}$/, "", json)) exit 1
+            separator = json ~ /\{[[:space:]]*$/ ? "" : ","
+            json = json separator "\n  " field ": " level "\n}\n"
+        }
+        printf "%s", json
+    }
+' "$settings" >"$next"
+chmod 644 "$next"
+mv -f "$next" "$settings"

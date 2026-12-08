@@ -1,0 +1,78 @@
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -169,6 +169,7 @@
+     fs_config.texture.single_tev_clamp.Assign(use_rgds_shader_fast_paths);
+     fs_config.texture.reuse_tev_rounding.Assign(use_rgds_shader_fast_paths);
+     fs_config.texture.omit_proven_tev_clamp.Assign(use_rgds_shader_fast_paths);
++    fs_config.texture.preserve_tev_byte_scale.Assign(use_rgds_shader_fast_paths);
+     fs_config.lighting.simplify_lut_address.Assign(use_rgds_shader_fast_paths);
+     fs_config.lighting.skip_constant_distribution_fetch.Assign(use_rgds_shader_fast_paths);
+     fs_config.framebuffer.omit_frag_depth.Assign(omit_frag_depth);
+--- a/src/video_core/shader/generator/pica_fs_config.h
++++ b/src/video_core/shader/generator/pica_fs_config.h
+@@ -176,6 +176,7 @@
+         BitField<22, 1, u32> single_tev_clamp;
+         BitField<23, 1, u32> reuse_tev_rounding;
+         BitField<24, 1, u32> omit_proven_tev_clamp;
++        BitField<25, 1, u32> preserve_tev_byte_scale;
+     };
+     std::array<TextureBorder, 3> texture_border_color{};
+     std::array<TevStageConfigRaw, 6> tev_stages{};
+@@ -220,6 +221,7 @@
+                                    FIELD_HASH(single_tev_clamp),
+                                    FIELD_HASH(reuse_tev_rounding),
+                                    FIELD_HASH(omit_proven_tev_clamp),
++                                   FIELD_HASH(preserve_tev_byte_scale),
+ 
+                                    // nested layout
+                                    TextureBorder::StructHash(), TevStageConfigRaw::StructHash(),
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -931,6 +931,12 @@
+             alpha_output = single_clamp ? raw_alpha : Byteround(raw_alpha);
+         }
+ 
++        const auto limit_proven_value = [&](Id type, Id scaled, Id zero) {
++            if (config.texture.preserve_tev_byte_scale) {
++                return OpFMax(type, scaled, zero);
++            }
++            return scaled;
++        };
+         if (single_clamp && config.texture.reuse_tev_rounding &&
+             (color_on_byte_grid || alpha_on_byte_grid)) {
+             const auto finish = [&](Id raw, u32 size, unsigned scale, bool rounded,
+@@ -946,7 +952,11 @@
+                 const float multiplier = static_cast<float>(scale);
+                 const Id scaled = rounded ? multiply(raw, multiplier)
+                     : multiply(OpRound(type, multiply(raw, 255.f)), multiplier / 255.f);
+-                return in_range ? scaled : OpFClamp(type, scaled, constant(0.f), constant(1.f));
++                return in_range
++                    ? (rounded && config.texture.preserve_tev_byte_scale
++                           ? scaled
++                           : limit_proven_value(type, scaled, constant(0.f)))
++                    : OpFClamp(type, scaled, constant(0.f), constant(1.f));
+             };
+             combiner_output = OpCompositeConstruct(
+                 vec_ids.Get(4),
+@@ -963,16 +973,17 @@
+             const Id scaled = OpFMul(
+                 type, integers, ConstF32(color_scale, color_scale, color_scale, alpha_scale));
+             if (color_in_range && alpha_in_range) {
+-                combiner_output = scaled;
++                combiner_output = limit_proven_value(type, scaled, ConstF32(0.f, 0.f, 0.f, 0.f));
+             } else if (color_in_range || alpha_in_range) {
+                 const Id rgb_type = vec_ids.Get(3);
+                 const Id rgb = OpVectorShuffle(rgb_type, scaled, scaled, 0, 1, 2);
+                 const Id alpha = OpCompositeExtract(f32_id, scaled, 3);
+                 combiner_output = OpCompositeConstruct(
+                     type,
+-                    color_in_range ? rgb : OpFClamp(rgb_type, rgb, ConstF32(0.f, 0.f, 0.f),
+-                                                  ConstF32(1.f, 1.f, 1.f)),
+-                    alpha_in_range ? alpha : OpFClamp(f32_id, alpha, ConstF32(0.f), ConstF32(1.f)));
++                    color_in_range ? limit_proven_value(rgb_type, rgb, ConstF32(0.f, 0.f, 0.f))
++                                   : OpFClamp(rgb_type, rgb, ConstF32(0.f, 0.f, 0.f), ConstF32(1.f, 1.f, 1.f)),
++                    alpha_in_range ? limit_proven_value(f32_id, alpha, ConstF32(0.f))
++                                   : OpFClamp(f32_id, alpha, ConstF32(0.f), ConstF32(1.f)));
+             } else {
+                 combiner_output = OpFClamp(type, scaled, ConstF32(0.f, 0.f, 0.f, 0.f),
+                                            ConstF32(1.f, 1.f, 1.f, 1.f));

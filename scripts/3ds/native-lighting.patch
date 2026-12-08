@@ -1,0 +1,205 @@
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -40,6 +40,44 @@
+ 
+ constexpr vk::BufferUsageFlags BUFFER_USAGE =
+     vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eIndexBuffer;
++
++// A run is constant only when every entry has the same value and a zero slope.
++Common::Vec4f FindConstantDistributionRun(const auto& table, bool is_signed) {
++    const int rotation = is_signed ? 128 : 0;
++    const auto entry_at = [&](int index) -> const auto& {
++        return table[(index + rotation) & 255];
++    };
++    int best_start = 0;
++    int best_end = 0;
++    int best_weight = 0;
++    for (int start = 0; start < 256;) {
++        const auto& entry = entry_at(start);
++        int end = start + 1;
++        if (entry.difference == 0) {
++            while (end < 256 && entry_at(end).difference == 0 &&
++                   entry_at(end).value == entry.value) {
++                ++end;
++            }
++            const int weight = end - start + 3 * std::max(0, end - std::max(start, rotation));
++            if (weight > best_weight) {
++                best_weight = weight;
++                best_start = start;
++                best_end = end;
++            }
++        }
++        start = end;
++    }
++    if (best_end - best_start < 12) {
++        return {1.f, 0.f, 0.f, 0.f};
++    }
++
++    // The edge entries also cover positions outside the ordinary lookup domain.
++    constexpr float limit = 8.f;
++    const float scale = is_signed ? 1.f / 128.f : 1.f / 256.f;
++    return {best_start == 0 ? -limit : (best_start - rotation) * scale,
++            best_end == 256 ? limit : (best_end - rotation) * scale,
++            entry_at(best_start).ToFloat(), 0.f};
++}
+ 
+ struct DrawParams {
+     u32 vertex_count;
+@@ -962,6 +1000,12 @@
+ 
+         Common::Vec2f* new_data = reinterpret_cast<Common::Vec2f*>(buffer + bytes_used);
+         const auto& source_lut = pica.lighting.luts[index];
++        if (use_rgds_graphics_fast_paths && index < 2) {
++            fs_data.distribution_constant_runs[2 * index] =
++                FindConstantDistributionRun(source_lut, false);
++            fs_data.distribution_constant_runs[2 * index + 1] =
++                FindConstantDistributionRun(source_lut, true);
++        }
+         for (u32 i = 0; i < source_lut.size(); i++) {
+             new_data[i] = {source_lut[i].ToFloat(), source_lut[i].DiffToFloat()};
+         }
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -167,6 +167,7 @@
+     }
+     fs_config.texture.use_tev_output_directly.Assign(use_rgds_shader_fast_paths);
+     fs_config.lighting.simplify_lut_address.Assign(use_rgds_shader_fast_paths);
++    fs_config.lighting.skip_constant_distribution_fetch.Assign(use_rgds_shader_fast_paths);
+     fs_config.framebuffer.omit_frag_depth.Assign(omit_frag_depth);
+     if (use_scissor_rect) {
+         fs_config.framebuffer.scissor_test_mode.Assign(Pica::RasterizerRegs::ScissorMode::Disabled);
+--- a/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
+@@ -98,6 +98,7 @@
+     vec3 tex_lod_bias;
+     vec4 tex_border_color[3];
+     vec4 blend_color;
++    vec4 distribution_constant_runs[4];
+ };
+ )";
+ 
+--- a/src/video_core/shader/generator/pica_fs_config.h
++++ b/src/video_core/shader/generator/pica_fs_config.h
+@@ -303,6 +303,7 @@
+         BitField<21, 1, u32> shadow_alpha;
+         BitField<22, 2, u32> shadow_selector;
+         BitField<27, 1, u32> simplify_lut_address;
++        BitField<28, 1, u32> skip_constant_distribution_fetch;
+     };
+     LutConfig lut_d0{};
+     LutConfig lut_d1{};
+@@ -330,7 +331,7 @@
+             FIELD_HASH(enable_secondary_alpha), FIELD_HASH(enable_shadow),
+             FIELD_HASH(shadow_primary), FIELD_HASH(shadow_secondary), FIELD_HASH(shadow_invert),
+             FIELD_HASH(shadow_alpha), FIELD_HASH(shadow_selector), FIELD_HASH(lut_d0),
+-            FIELD_HASH(simplify_lut_address),
++            FIELD_HASH(simplify_lut_address), FIELD_HASH(skip_constant_distribution_fetch),
+             FIELD_HASH(lut_d1), FIELD_HASH(lut_sp), FIELD_HASH(lut_fr), FIELD_HASH(lut_rr),
+             FIELD_HASH(lut_rg), FIELD_HASH(lut_rb), FIELD_HASH(lights),
+ 
+--- a/src/video_core/shader/generator/shader_uniforms.h
++++ b/src/video_core/shader/generator/shader_uniforms.h
+@@ -62,9 +62,10 @@
+     alignas(16) Common::Vec3f tex_lod_bias;
+     alignas(16) Common::Vec4f tex_border_color[3];
+     alignas(16) Common::Vec4f blend_color;
++    alignas(16) Common::Vec4f distribution_constant_runs[4];
+ };
+ 
+-static_assert(sizeof(FSUniformData) == 0x530,
++static_assert(sizeof(FSUniformData) == 0x570,
+               "The size of the UniformData does not match the structure in the shader");
+ static_assert(sizeof(FSUniformData) < 16384,
+               "UniformData structure must be less than 16kb as per the OpenGL spec");
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -372,6 +372,47 @@
+         const Id increment{
+             OpSelect(i32_id, OpSLessThan(bool_id, index, ConstS32(0)), ConstS32(256), ConstS32(0))};
+         return LookupLightingLUT(lut_index, OpIAdd(i32_id, index, increment), delta);
++    };
++
++    const auto read_lut = [&](LightingRegs::LightingSampler sampler, Id pos,
++                              bool is_unsigned) {
++        const Id sampler_index = ConstU32(static_cast<u32>(sampler));
++        const auto fetch = [&] {
++            return is_unsigned ? lookup_lighting_lut_unsigned(sampler_index, pos)
++                               : lookup_lighting_lut_signed(sampler_index, pos);
++        };
++        if (!lighting.skip_constant_distribution_fetch ||
++            (sampler != LightingRegs::LightingSampler::Distribution0 &&
++             sampler != LightingRegs::LightingSampler::Distribution1)) {
++            return fetch();
++        }
++
++        const s32 slot = static_cast<s32>(sampler) * 2 + (is_unsigned ? 0 : 1);
++        const Id run = GetShaderDataMember(vec_ids.Get(4), ConstS32(30), ConstS32(slot));
++        const Id lower = OpCompositeExtract(f32_id, run, 0);
++        const Id upper = OpCompositeExtract(f32_id, run, 1);
++        const Id constant = OpCompositeExtract(f32_id, run, 2);
++        const Id matches = OpLogicalAnd(bool_id, OpFOrdGreaterThanEqual(bool_id, pos, lower),
++                                       OpFOrdLessThan(bool_id, pos, upper));
++
++        // Load the descriptor before branching so later lookups can reuse it.
++        if (!Sirit::ValidId(texture_buffer_lut_lf)) {
++            texture_buffer_lut_lf = OpLoad(image_buffer_id, texture_buffer_lut_lf_id);
++        }
++        const Id constant_block = OpLabel();
++        const Id sample_block = OpLabel();
++        const Id end_block = OpLabel();
++        OpSelectionMerge(end_block, spv::SelectionControlMask::DontFlatten);
++        OpBranchConditional(matches, constant_block, sample_block);
++
++        AddLabel(constant_block);
++        OpBranch(end_block);
++        AddLabel(sample_block);
++        const Id sampled_value = fetch();
++        OpBranch(end_block);
++
++        AddLabel(end_block);
++        return OpPhi(f32_id, constant, constant_block, sampled_value, sample_block);
+     };
+ 
+     // Samples the specified lookup table for specular lighting
+@@ -423,16 +464,15 @@
+             break;
+         }
+ 
+-        const Id sampler_index{ConstU32(static_cast<u32>(sampler))};
+         if (abs) {
+             // LUT index is in the range of (0.0, 1.0)
+             index = lighting.lights[light_num].two_sided_diffuse
+                         ? OpFAbs(f32_id, index)
+                         : OpFMax(f32_id, index, ConstF32(0.f));
+-            return lookup_lighting_lut_unsigned(sampler_index, index);
++            return read_lut(sampler, index, true);
+         } else {
+             // LUT index is in the range of (-1.0, 1.0)
+-            return lookup_lighting_lut_signed(sampler_index, index);
++            return read_lut(sampler, index, false);
+         }
+     };
+ 
+@@ -1571,17 +1611,20 @@
+     const Id const_color_array_id{TypeArray(vec_ids.Get(4), ConstU32(NUM_TEV_STAGES))};
+     const Id border_color_array_id{TypeArray(vec_ids.Get(4), ConstU32(NUM_NON_PROC_TEX_UNITS))};
+ 
++    const Id constant_run_array_id{TypeArray(vec_ids.Get(4), ConstU32(4u))};
++    Decorate(constant_run_array_id, spv::Decoration::ArrayStride, 16u);
+     const Id shader_data_struct_id{
+         TypeStruct(i32_id, i32_id, f32_id, f32_id, f32_id, f32_id, i32_id, i32_id, i32_id, i32_id,
+                    i32_id, i32_id, i32_id, i32_id, i32_id, i32_id, f32_id, i32_id,
+                    lighting_lut_array_id, vec_ids.Get(3), vec_ids.Get(2), vec_ids.Get(2),
+                    vec_ids.Get(2), vec_ids.Get(3), light_src_array_id, const_color_array_id,
+-                   vec_ids.Get(4), vec_ids.Get(3), border_color_array_id, vec_ids.Get(4))};
++                   vec_ids.Get(4), vec_ids.Get(3), border_color_array_id, vec_ids.Get(4),
++                   constant_run_array_id)};
+ 
+     constexpr std::array light_src_offsets{0u, 16u, 32u, 48u, 64u, 80u, 92u, 96u};
+     constexpr std::array shader_data_offsets{
+         0u,  4u,  8u,  12u, 16u,  20u,  24u,  28u,  32u,  36u,  40u,   44u,   48u,   52u,   56u,
+-        60u, 64u, 68u, 80u, 176u, 192u, 200u, 208u, 224u, 240u, 1136u, 1232u, 1248u, 1264u, 1312u};
++        60u, 64u, 68u, 80u, 176u, 192u, 200u, 208u, 224u, 240u, 1136u, 1232u, 1248u, 1264u, 1312u, 1328u};
+ 
+     Decorate(lighting_lut_array_id, spv::Decoration::ArrayStride, 16u);
+     Decorate(light_src_array_id, spv::Decoration::ArrayStride, 112u);

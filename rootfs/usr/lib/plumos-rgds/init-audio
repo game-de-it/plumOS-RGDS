@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+# The RG DS RK817 exposes DAC as the speaker-path playback volume.
+amixer -q -c 0 sset 'Playback Path' SPK
+amixer -q -M -c 0 sset DAC 35%

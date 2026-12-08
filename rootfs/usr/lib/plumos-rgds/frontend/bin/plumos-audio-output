@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+[ "${1:-}" = prepare ] || exit 2
+audio=${PLUMOS_RUNTIME_ROOT:-/run/plumos-rgds}/audio
+mkdir -p "$audio"
+config=$(mktemp "$audio/asound.XXXXXX")
+trap 'rm -f "$config"' EXIT
+cat > "$config" <<'ALSA'
+</usr/share/alsa/alsa.conf>
+pcm.plumos_output {
+    type plug
+    slave.pcm "hw:0,0"
+}
+pcm.!default "plumos_output"
+ALSA
+mv -f "$config" "$audio/asound.conf"
+ln -sfn asound.conf "$audio/asound-armhf.conf"

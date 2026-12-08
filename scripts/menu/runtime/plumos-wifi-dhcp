@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+bb=/bin/busybox
+[ "${interface:-}" = wlan0 ] || exit 2
+case ${1:-} in
+    deconfig)
+        "$bb" ifconfig "$interface" 0.0.0.0
+        "$bb" ip route del default dev "$interface" 2>/dev/null || :
+        rm -f /run/resolv.conf
+        ;;
+    bound|renew)
+        "$bb" ifconfig "$interface" "$ip" ${broadcast:+broadcast "$broadcast"} ${subnet:+netmask "$subnet"}
+        if [ -n "${router:-}" ]; then
+            set -- $router
+            "$bb" ip route replace default via "$1" dev "$interface"
+        fi
+        for server in ${dns:-}; do
+            printf 'nameserver %s\n' "$server"
+        done >/run/resolv.conf.new
+        mv -f /run/resolv.conf.new /run/resolv.conf
+        ;;
+esac

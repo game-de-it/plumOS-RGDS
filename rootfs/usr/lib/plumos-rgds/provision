@@ -1,0 +1,92 @@
+#!/bin/sh
+set -eu
+
+disk=$1
+user_mount=$2
+storage=$3
+journal=$storage/provision
+partition=${disk}p5
+type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
+mkdir -p "$journal"
+
+existing_uuid() {
+    sfdisk --part-uuid "$disk" 5 2>/dev/null | tr A-F a-f
+}
+
+if [ ! -s "$journal/user.uuid" ]; then
+    if [ -n "$(existing_uuid)" ]; then
+        echo 'provision: unrecognized existing partition 5' >&2
+        exit 1
+    fi
+    cat /proc/sys/kernel/random/uuid > "$journal/user.uuid.new"
+    mv "$journal/user.uuid.new" "$journal/user.uuid"
+    sync
+fi
+uuid=$(cat "$journal/user.uuid")
+record=$(existing_uuid)
+if [ -z "$record" ]; then
+    if [ -e "$journal/ready" ]; then
+        echo 'provision: a previously initialized user partition is missing' >&2
+        exit 1
+    fi
+    # The blank seed GPT has four entries and usable space after storage.
+    # sfdisk adjusts the backup GPT to the target disk's actual capacity.
+    echo "provision: creating PLUMOS on $disk with PARTUUID $uuid"
+    printf 'type=%s, uuid=%s, name=PLUMOS\n' "$type" "$uuid" |
+        sfdisk --append --no-reread --no-tell-kernel \
+            --wipe never --wipe-partitions never "$disk"
+    record=$(existing_uuid)
+fi
+
+if [ "$record" != "$uuid" ] || [ "$(sfdisk --part-label "$disk" 5)" != PLUMOS ]; then
+    echo "provision: user partition identity mismatch on $disk" >&2
+    exit 1
+fi
+if [ ! -b "$partition" ]; then
+    partx -a -n 5 "$disk" || :
+fi
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    [ ! -b "$partition" ] || break
+    mdev -s
+    sleep 0.2
+done
+[ -b "$partition" ] || { echo 'provision: kernel has not registered PLUMOS; reboot to resume' >&2; exit 1; }
+[ "$(blkid -c /dev/null -s PARTUUID -o value "$partition")" = "$uuid" ]
+
+probe_status=0
+kind=$(blkid -p -s TYPE -o value "$partition") || probe_status=$?
+case "$probe_status:$kind" in
+    0:vfat)
+        [ "$(blkid -p -s LABEL -o value "$partition")" = PLUMOS ] || {
+            echo 'provision: unexpected FAT label on PLUMOS' >&2
+            exit 1
+        }
+        ;;
+    0:|2:)
+        # blkid may succeed for a blank partition when it finds GPT metadata.
+        if [ -e "$journal/ready" ] ||
+           [ "$(head -c 4096 "$partition" | tr -d '\000' | wc -c)" -ne 0 ]; then
+            echo 'provision: existing PLUMOS filesystem could not be read' >&2
+            exit 1
+        fi
+        mkfs.vfat -F 32 -n PLUMOS "$partition"
+        ;;
+    *)
+        echo 'provision: unexpected filesystem on PLUMOS' >&2
+        exit 1
+        ;;
+esac
+
+mount -t vfat -o rw,noatime,utf8,nodev,nosuid "$partition" "$user_mount"
+mkdir -p "$user_mount/Roms/nes" "$user_mount/BIOS" "$user_mount/Images" "$user_mount/Logs"
+if [ ! -e "$journal/ready" ]; then
+    probe=/usr/lib/plumos-rgds/rgds-probe.nes
+    if [ ! -e "$user_mount/Roms/nes/plumOS RGDS Test.nes" ]; then
+        cp "$probe" "$user_mount/Roms/nes/.plumos-test.new"
+        mv "$user_mount/Roms/nes/.plumos-test.new" "$user_mount/Roms/nes/plumOS RGDS Test.nes"
+    fi
+    sync
+    touch "$journal/ready"
+    sync
+fi
+echo "provision: PLUMOS ready on $partition"

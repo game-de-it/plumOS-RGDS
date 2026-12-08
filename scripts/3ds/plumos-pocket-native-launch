@@ -1,0 +1,139 @@
+#!/bin/sh
+set -eu
+
+[ "$#" -eq 1 ] && [ -f "$1" ] || {
+    printf 'Pocket Native: ROM file required\n' >&2
+    exit 2
+}
+rom=$1
+root=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+card=${PLUMOS_SDCARD_ROOT:-/storage/user}
+runtime=${PLUMOS_RUNTIME_ROOT:-/run/plumos-rgds}
+bundle=$root/emulator/standalone/pocket-native
+
+# The ROM path has already been resolved under the ROM root by the standalone launcher.
+rom_dir=${rom%/*}
+sidecar=
+case "$rom_dir" in
+    "${PLUMOS_ROM_ROOT:-$card/Roms}"/3ds/*|"${PLUMOS_ROM_ROOT:-$card/Roms}"/n3ds/*)
+        case "$rom" in *.[cC][cC][iI]|*.3[dD][sS]) sidecar=$rom_dir/title.so ;; esac
+        ;;
+esac
+
+cartridge_id() {
+    set -- $(od -An -v -tx1 -j 256 -N 16 "$rom")
+    [ "$#" -eq 16 ] && [ "$1$2$3$4" = 4e435344 ] || return 1
+    printf '%s\n' "${16}${15}${14}${13}${12}${11}${10}$9"
+}
+
+is_arm64_library() {
+    [ -f "$1" ] && [ ! -L "$1" ] &&
+        [ "$(od -An -v -tx1 -N 7 "$1" | tr -d '[:space:]')" = 7f454c46020101 ] &&
+        [ "$(od -An -v -tx1 -j 16 -N 4 "$1" | tr -d '[:space:]')" = 0300b700 ]
+}
+
+import_shader_manifest() (
+    seed=$rom_dir/shaders.txt
+    current=$data/shaders.txt
+    header='zakuro-gles 5'
+    [ -f "$seed" ] && [ "$(head -n 1 "$seed")" = "$header" ] || exit 0
+
+    # Keep the device's existing entries first. Let Pocket Native handle older formats.
+    set -- "$seed"
+    if [ -s "$current" ]; then
+        [ "$(head -n 1 "$current")" = "$header" ] || exit 0
+        set -- "$current" "$seed"
+    fi
+    merged=$(mktemp "$data/.shaders.XXXXXX") || exit 1
+    pending=
+    trap 'rm -f "$merged" "${pending:-}"' EXIT
+    awk 'NR == 1 {print; next} FNR > 1 && NF && !seen[$0]++' "$@" >"$merged" || exit 1
+
+    # Publish the manifest only after its vertex programs are available.
+    for vertex in "$seed.vertex/"*.pica; do
+        [ -f "$vertex" ] || continue
+        name=${vertex##*/}
+        hash=${name%.pica}
+        case "$hash" in *[!0123456789abcdef]*) continue ;; esac
+        [ "${#hash}" -eq 16 ] || continue
+        target=$current.vertex/$name
+        [ -e "$target" ] && continue
+        mkdir -p "$current.vertex" || exit 1
+        pending=$(mktemp "$current.vertex/.vertex.XXXXXX") || exit 1
+        cp "$vertex" "$pending" && mv -n "$pending" "$target" || exit 1
+        rm -f "$pending" || exit 1
+        pending=
+    done
+    if ! cmp -s "$merged" "$current"; then
+        mv -f "$merged" "$current" || exit 1
+        printf 'Pocket Native: imported shader entries from %s\n' "$seed"
+    fi
+)
+
+# The bundled library is specific to the executable in its ROM revision.
+manifest=$bundle/rom-fingerprints
+bundled_title=
+if [ -r "$manifest" ]; then
+    size=$(stat -L -c %s "$rom")
+    digest=$(head -c 65536 "$rom" | sha256sum)
+    header=${digest%% *}
+    while IFS=' ' read -r expected_size expected_header candidate; do
+        if [ "$size" = "$expected_size" ] && [ "$header" = "$expected_header" ]; then
+            bundled_title=$candidate
+            break
+        fi
+    done <"$manifest"
+fi
+
+game=$bundle/games/$bundled_title
+title=$bundled_title
+library=$game/title.so
+if [ -n "$sidecar" ] && [ -e "$sidecar" ]; then
+    if is_arm64_library "$sidecar" && title=$(cartridge_id) && [ "$title" != 0000000000000000 ]; then
+        library=$sidecar
+    else
+        printf 'Pocket Native: invalid ARM64 library or cartridge image: %s\n' "$rom_dir" >&2
+        library=
+    fi
+fi
+if [ -z "$title" ] || [ -z "$library" ] || [ ! -s "$library" ]; then
+    export PLUMOS_ROOT="$root" PLUMOS_RUNTIME_ROOT="$runtime"
+    exec "$root/bin/plumos-azahar-launch" "$rom"
+fi
+
+data=$card/Saves/pocket-native/$title
+config=$card/Saves/pocket-native/config
+cache=$card/Saves/pocket-native/cache-g29p1
+[ -x "$bundle/pocket-native" ] && [ -r "$bundle/gles/libmali.so.1" ] || exit 2
+mkdir -p "$data/sysdata" "$config" "$cache"
+for file in "$bundle/sysdata/"* "$game/sysdata/"*; do
+    [ -f "$file" ] || continue
+    [ -e "$data/sysdata/${file##*/}" ] || cp "$file" "$data/sysdata/"
+done
+if [ -r "$game/settings.toml" ] && [ ! -e "$data/settings.toml" ]; then
+    cp "$game/settings.toml" "$data/settings.toml"
+fi
+[ -e "$config/settings.toml" ] || cp "$bundle/settings.toml" "$config/settings.toml"
+if [ -n "$sidecar" ]; then
+    import_shader_manifest || printf 'Pocket Native: shader import failed for %s\n' "$rom_dir" >&2
+fi
+
+unset LD_PRELOAD ZAKURO_RENDERER ZAKURO_VULKAN_SCANOUT
+export LD_LIBRARY_PATH="$bundle/gles:$root/emulator/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export ALSA_CONFIG_PATH=${ALSA_CONFIG_PATH:-$runtime/audio/asound.conf}
+export ZAKURO_ALSA_DEVICE=plumos_output POCKET_NATIVE_STATS=1
+export ZAKURO_KMS=1 ZAKURO_KMS_TOP=DSI-1 ZAKURO_WAYLAND=0 ZAKURO_TOUCH_BOTTOM=fe5e0000.i2c
+export ZAKURO_STRONG=0 ZAKURO_NO_PERSISTENT=1 ZAKURO_MERGE_DRAWS=1
+export ZAKURO_RESOLUTION=1 ZAKURO_FRAMESKIP=0 ZAKURO_FPS_CAP=60
+export XDG_CACHE_HOME="$cache"
+export ZAKURO_DATA="$data" POCKET_NATIVE_CONFIG="$config" POCKET_NATIVE_TITLES="$bundle/titles"
+export ZAKURO_RECOMPILED="$library"
+unset ZAKURO_VERTEX_LIST
+if [ -r "$rom_dir/vertex/vertex.txt" ] && [ "$library" = "$sidecar" ]; then
+    export ZAKURO_VERTEX_LIST="$rom_dir/vertex/vertex.txt"
+elif [ -r "$game/vertex/vertex.txt" ]; then
+    export ZAKURO_VERTEX_LIST="$game/vertex/vertex.txt"
+fi
+export ZAKURO_SHADER_MANIFEST="$data/shaders.txt"
+cd "$data"
+exec "$root/bin/plumos-3ds-performance" "$bundle/pocket-native" "$rom" >"$data/log.txt" 2>&1

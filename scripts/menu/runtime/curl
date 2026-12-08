@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+package=$(dirname "$(dirname "$(readlink -f "$0")")")
+network=$package/share/rgds-network
+export CURL_CA_BUNDLE=${CURL_CA_BUNDLE:-$network/ca-certificates.crt}
+export LD_LIBRARY_PATH=$network/lib
+exec "$network/bin/curl" "$@"

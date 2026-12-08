@@ -1,0 +1,184 @@
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -167,6 +167,7 @@
+     }
+     fs_config.texture.use_tev_output_directly.Assign(use_rgds_shader_fast_paths);
+     fs_config.texture.single_tev_clamp.Assign(use_rgds_shader_fast_paths);
++    fs_config.texture.reuse_tev_rounding.Assign(use_rgds_shader_fast_paths);
+     fs_config.lighting.simplify_lut_address.Assign(use_rgds_shader_fast_paths);
+     fs_config.lighting.skip_constant_distribution_fetch.Assign(use_rgds_shader_fast_paths);
+     fs_config.framebuffer.omit_frag_depth.Assign(omit_frag_depth);
+--- a/src/video_core/shader/generator/pica_fs_config.h
++++ b/src/video_core/shader/generator/pica_fs_config.h
+@@ -174,6 +174,7 @@
+         BitField<17, 3, u32> fixed_lod_zero;
+         BitField<21, 1, u32> use_tev_output_directly;
+         BitField<22, 1, u32> single_tev_clamp;
++        BitField<23, 1, u32> reuse_tev_rounding;
+     };
+     std::array<TextureBorder, 3> texture_border_color{};
+     std::array<TevStageConfigRaw, 6> tev_stages{};
+@@ -216,6 +217,7 @@
+                                    FIELD_HASH(requested_wrap),
+                                    FIELD_HASH(fixed_lod_zero), FIELD_HASH(use_tev_output_directly),
+                                    FIELD_HASH(single_tev_clamp),
++                                   FIELD_HASH(reuse_tev_rounding),
+ 
+                                    // nested layout
+                                    TextureBorder::StructHash(), TevStageConfigRaw::StructHash(),
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -714,6 +714,124 @@
+     };
+ 
+     if (!is_passthrough_tev_stage(stage)) {
++        using Source = TevStageConfig::Source;
++        using Operation = TevStageConfig::Operation;
++        using ColorModifier = TevStageConfig::ColorModifier;
++        enum class Precision { Unrounded, Rounded, Zero, One };
++        const auto source_precision = [&](Source source, Source third, u32 channels, bool invert) {
++            // Previous in stage zero follows the same source substitution as Append*Modifier.
++            if (index == 0 && source == Source::Previous) {
++                source = third;
++            }
++            if (!channels) {
++                return Precision::Unrounded;
++            }
++            if (source == Source::Constant) {
++                const u32 literal = config.texture.tev_stages[index].endpoint_color;
++                if (literal & 0x10u) {
++                    const u32 bits = (invert ? ~literal : literal) & channels;
++                    if (bits == 0) {
++                        return Precision::Zero;
++                    }
++                    if (bits == channels) {
++                        return Precision::One;
++                    }
++                    return Precision::Rounded;
++                }
++            }
++            if (source == Source::PreviousBuffer && index == 0) {
++                return invert ? Precision::One : Precision::Zero;
++            }
++            // 1 - a rounded general color can change the canonical float representation.
++            if (invert) {
++                return Precision::Unrounded;
++            }
++            if (source == Source::PrimaryColor) {
++                return Precision::Rounded;
++            }
++            if (source == Source::Previous) {
++                return Precision::Rounded;
++            }
++            if (source == Source::PreviousBuffer) {
++                u32 written = 0;
++                // Buffer updates only become visible to the TEV stage after the next stage.
++                for (s32 earlier = 0; earlier < index - 1; ++earlier) {
++                    if (config.TevStageUpdatesCombinerBufferColor(earlier)) {
++                        written |= 0x7u;
++                    }
++                    if (config.TevStageUpdatesCombinerBufferAlpha(earlier)) {
++                        written |= 0x8u;
++                    }
++                }
++                if ((written & channels) == channels) {
++                    return Precision::Rounded;
++                }
++            }
++            return Precision::Unrounded;
++        };
++        const auto color_precision = [&](Source source, ColorModifier modifier) {
++            const u32 bits = static_cast<u32>(modifier);
++            u32 channels = 0;
++            switch (static_cast<ColorModifier>(bits & ~1u)) {
++            case ColorModifier::SourceColor: channels = 0x7u; break;
++            case ColorModifier::SourceAlpha: channels = 0x8u; break;
++            case ColorModifier::SourceRed: channels = 0x1u; break;
++            case ColorModifier::SourceGreen: channels = 0x2u; break;
++            case ColorModifier::SourceBlue: channels = 0x4u; break;
++            default: break;
++            }
++            return source_precision(source, stage.color_source3, channels, (bits & 1u) != 0);
++        };
++        const auto alpha_precision = [&](Source source, TevStageConfig::AlphaModifier modifier) {
++            constexpr std::array<u32, 4> channels{0x8u, 0x1u, 0x2u, 0x4u};
++            const u32 bits = static_cast<u32>(modifier);
++            return source_precision(source, stage.alpha_source3, channels[bits >> 1], (bits & 1u) != 0);
++        };
++        // Only classify identities of the generated floating-point expression. General arithmetic
++        // and inverted non-endpoint colors still need quantizing to PICA's 8-bit precision.
++        const auto combined_precision = [](Operation op, Precision a, Precision b, Precision c) {
++            switch (op) {
++            case Operation::Replace:
++                return a;
++            case Operation::Modulate:
++                if (a == Precision::One) return b;
++                if (b == Precision::One) return a;
++                break;
++            case Operation::Add:
++                if (a == Precision::Zero) return b;
++                if (b == Precision::Zero) return a;
++                break;
++            case Operation::Subtract:
++                if (b == Precision::Zero) return a;
++                break;
++            case Operation::MultiplyThenAdd:
++                if (c == Precision::Zero && a == Precision::One) return b;
++                if (c == Precision::Zero && b == Precision::One) return a;
++                break;
++            case Operation::AddThenMultiply:
++                if (c == Precision::One && (a == Precision::Zero || b == Precision::Zero)) {
++                    return a == Precision::Zero ? b : a;
++                }
++                break;
++            default:
++                break;
++            }
++            return Precision::Unrounded;
++        };
++        const Precision color_precision_out =
++            combined_precision(stage.color_op,
++                               color_precision(stage.color_source1, stage.color_modifier1),
++                               color_precision(stage.color_source2, stage.color_modifier2),
++                               color_precision(stage.color_source3, stage.color_modifier3));
++        const Precision alpha_precision_out = stage.color_op == Operation::Dot3_RGBA
++            ? Precision::Unrounded
++            : combined_precision(stage.alpha_op,
++                                 alpha_precision(stage.alpha_source1, stage.alpha_modifier1),
++                                 alpha_precision(stage.alpha_source2, stage.alpha_modifier2),
++                                 alpha_precision(stage.alpha_source3, stage.alpha_modifier3));
++        const bool color_on_byte_grid = color_precision_out != Precision::Unrounded;
++        const bool alpha_on_byte_grid = alpha_precision_out != Precision::Unrounded;
++
+         color_results_1 = AppendColorModifier(stage.color_modifier1, stage.color_source1, index);
+         color_results_2 = AppendColorModifier(stage.color_modifier2, stage.color_source2, index);
+         color_results_3 = AppendColorModifier(stage.color_modifier3, stage.color_source3, index);
+@@ -739,7 +857,27 @@
+             alpha_output = single_clamp ? raw_alpha : Byteround(raw_alpha);
+         }
+ 
+-        if (single_clamp) {
++        if (single_clamp && config.texture.reuse_tev_rounding &&
++            (color_on_byte_grid || alpha_on_byte_grid)) {
++            const auto finish = [&](Id raw, u32 size, unsigned scale, bool rounded) {
++                const Id type = size == 1 ? f32_id : vec_ids.Get(size);
++                const auto constant = [&](float value) {
++                    return size == 1 ? ConstF32(value) : ConstF32(value, value, value);
++                };
++                const auto multiply = [&](Id value, float scalar) {
++                    return size == 1 ? OpFMul(type, value, ConstF32(scalar))
++                                     : OpVectorTimesScalar(type, value, ConstF32(scalar));
++                };
++                const float multiplier = static_cast<float>(scale);
++                const Id scaled = rounded ? multiply(raw, multiplier)
++                    : multiply(OpRound(type, multiply(raw, 255.f)), multiplier / 255.f);
++                return OpFClamp(type, scaled, constant(0.f), constant(1.f));
++            };
++            combiner_output = OpCompositeConstruct(
++                vec_ids.Get(4),
++                finish(color_output, 3, stage.GetColorMultiplier(), color_on_byte_grid),
++                finish(alpha_output, 1, stage.GetAlphaMultiplier(), alpha_on_byte_grid));
++        } else if (single_clamp) {
+             const float color_scale = static_cast<float>(stage.GetColorMultiplier()) / 255.f;
+             const float alpha_scale = static_cast<float>(stage.GetAlphaMultiplier()) / 255.f;
+             const Id type = vec_ids.Get(4);

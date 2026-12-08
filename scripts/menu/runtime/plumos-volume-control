@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+
+root=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+runtime=${PLUMOS_RUNTIME_ROOT:-/run/plumos-rgds}/volume
+mixer() { /bin/amixer -M -c 0 "$@"; }
+current() { mixer sget DAC | awk -F '[][]' '/Front Left: Playback/ {gsub(/%/, "", $2); print int(($2+2)/5); exit}'; }
+apply() {
+    case $1 in [0-9]|1[0-9]|20) ;; *) return 2 ;; esac
+    mixer -q sset DAC "$(($1 * 5))%"
+    printf '%s\n' "$1" >"$runtime/current.next" && mv -f "$runtime/current.next" "$runtime/current"
+}
+
+persist() {
+    read -r value <"$runtime/current"
+    "$root/bin/plumos-system-setting-write" volume "$value"
+}
+
+mkdir -p "$runtime"
+exec 9>"$runtime/control.lock"
+"$root/bin/flock" -x 9
+case ${1:-status} in
+    init) mixer sget DAC >/dev/null ;;
+    status) current ;;
+    apply) apply "${2:-$(current)}" ;;
+    route) exec "$(dirname "$0")/plumos-audio-route" apply ;;
+    persist-runtime) persist ;;
+    up|down|runtime-up|runtime-down)
+        value=$(current)
+        [ -n "$value" ] || exit 1
+        case $1 in
+            *up) [ "$value" -ge 20 ] || value=$((value+1)) ;;
+            *down) [ "$value" -le 0 ] || value=$((value-1)) ;;
+        esac
+        apply "$value"
+        case $1 in up|down) persist ;; esac
+        ;;
+    *) exit 2 ;;
+esac

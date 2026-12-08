@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+config=${1:?}
+next=$(mktemp "$config.menu.XXXXXX")
+trap 'rm -f "$next"' EXIT
+trap 'exit 1' HUP INT TERM
+
+# DSperate treats a tap of the modifier as a one-shot action on release.
+# Merge the RGDS bindings into the existing profile, including older cards.
+awk '
+    function bindings() {
+        print "modifier = guide"
+        print "pause = mod"
+    }
+    /^[[:space:]]*\[/ {
+        in_hotkeys = ($0 ~ /^[[:space:]]*\[padhotkeys\]/)
+        print
+        if (in_hotkeys && !found++) bindings()
+        next
+    }
+    in_hotkeys && /^[[:space:]]*(modifier|pause)[[:space:]]*=/ { next }
+    { print }
+    END {
+        if (!found) {
+            print "\n[padhotkeys]"
+            bindings()
+        }
+    }
+' "$config" >"$next"
+if ! cmp -s "$config" "$next"; then
+    mv -f "$next" "$config"
+fi

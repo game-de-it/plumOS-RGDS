@@ -1,0 +1,24 @@
+{
+  "player1": {
+    "DeviceID": 0,
+    "padmode": 0,
+    "deviceGUID": "1900b655010000000100000000010000",
+    "deviceName": "ANBERNIC-rk3568-keys"
+  },
+  "0_ANBERNIC-rk3568-keys_1900b655010000000100000000010000": {
+    "up": {"type": "hat", "id": 0, "value": 1},
+    "right": {"type": "hat", "id": 0, "value": 2},
+    "down": {"type": "hat", "id": 0, "value": 4},
+    "left": {"type": "hat", "id": 0, "value": 8},
+    "a": {"type": "button", "id": 0, "value": 1},
+    "b": {"type": "button", "id": 1, "value": 1},
+    "c": {"type": "button", "id": 2, "value": 1},
+    "x": {"type": "button", "id": 3, "value": 1},
+    "y": {"type": "button", "id": 4, "value": 1},
+    "z": {"type": "button", "id": 5, "value": 1},
+    "l": {"type": "button", "id": 9, "value": 1},
+    "r": {"type": "button", "id": 10, "value": 1},
+    "select": {"type": "button", "id": 6, "value": 1},
+    "start": {"type": "button", "id": 7, "value": 1}
+  }
+}

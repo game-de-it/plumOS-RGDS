@@ -1,0 +1,62 @@
+#!/bin/sh
+set -eu
+
+root=$PLUMOS_ROOT
+driver=$root/emulator/standalone/ppsspp/vulkan
+bundle=$root/emulator/standalone/azahar
+shared=$root/emulator/azahar/lib
+data=$root/saves/azahar-standalone
+states=${PLUMOS_AZAHAR_STATES_DIR:-${PLUMOS_SDCARD_ROOT:-/storage/user}/Saves/azahar-standalone/states}
+log=$root/logs/standalone-3ds-azahar.log
+mkdir -p "$data" "$root/logs"
+if mkdir -p "$states"; then
+    export PLUMOS_AZAHAR_STATES_DIR="$states"
+else
+    unset PLUMOS_AZAHAR_STATES_DIR
+fi
+# The physical LCDs use their native mode. Ignore presentation caps saved by older releases.
+export PLUMOS_AZAHAR_LCD_30=0
+for preference in 'INTEGER_SCALING .integer-scaling' 'HIDE_FPS .hide-fps' 'LOW_QUALITY .low-quality'; do
+    setting=${preference%% *}
+    marker=${preference#* }
+    value=0
+    if [ -f "$states/$marker" ]; then
+        value=1
+    fi
+    export "PLUMOS_AZAHAR_$setting=$value"
+done
+[ -x "$bundle/azahar-rgds" ] && [ -s "$driver/malisx2_icd.json" ] &&
+    [ -s "$shared/libplumos-rgds-3ds-kms.so" ] || {
+    printf 'Azahar RGDS native runtime is missing\n' >&2
+    exit 1
+}
+
+emulator=$bundle/azahar-rgds
+accelerated=$bundle/aarch64
+seed=$accelerated/cache/native-cache
+export PLUMOS_AZAHAR_QUALITY_RESTART=0
+if [ "$PLUMOS_AZAHAR_LOW_QUALITY" = 0 ] && [ -x "$accelerated/azahar-rgds" ] && [ -s "$seed" ] &&
+    [ -r "$accelerated/content-fingerprint" ] &&
+    IFS=' ' read -r expected_size expected_header <"$accelerated/content-fingerprint" &&
+    [ -n "$expected_size" ] && [ -n "$expected_header" ] &&
+    [ -f "$1" ] && [ "$(stat -L -c %s "$1" 2>/dev/null)" = "$expected_size" ]; then
+    header=$(dd if="$1" bs=4096 count=1 2>/dev/null | sha256sum)
+    if [ "${header%% *}" = "$expected_header" ]; then
+        emulator=$accelerated/azahar-rgds
+    export PLUMOS_AZAHAR_QUALITY_RESTART=1
+        export RGDS_CPU_NATIVE_CACHE=use RGDS_CPU_NATIVE_CACHE_PATH="$seed"
+        export RGDS_CPU_NATIVE_CACHE_FAST=0 PLUMOS_RGDS_NEW_RENDERER=1
+        export RGDS_PICA_WORKER=pin RGDS_PICA_CPU=3
+        printf '[plumOS] Azahar AArch64 cache profile\n' >>"$log"
+    fi
+fi
+
+export LD_LIBRARY_PATH="$driver:$shared:$root/emulator/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export VK_DRIVER_FILES="$driver/malisx2_icd.json"
+export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+unset VK_ADD_DRIVER_FILES
+export SDL_AUDIODRIVER=alsa AUDIODEV=plumos_output
+export SDL_GAMECONTROLLERCONFIG="${PLUMOS_SDL_GAMECONTROLLERCONFIG:-}"
+exec "$root/bin/plumos-3ds-performance" "$root/bin/plumos-rgds-menu" pause-azahar Azahar \
+    /bin/busybox env LD_PRELOAD="$shared/libplumos-rgds-3ds-kms.so" \
+    "$emulator" "$1" "$data" >>"$log" 2>&1

@@ -1,0 +1,244 @@
+#!/bin/sh
+set -eu
+umask 077
+
+root=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+media=${PLUMOS_SDCARD_ROOT:-/storage/user}
+run=${PLUMOS_RUNTIME_ROOT:-/run/plumos-rgds}/network-services
+config=$root/config/network
+settings=$config/services.conf
+package=$(dirname "$(dirname "$(readlink -f "$0")")")
+assets=$package/share/rgds-network
+bb=$assets/bin/busybox
+export LD_LIBRARY_PATH=$assets/lib
+action=${1:-}
+service=${2:-}
+mkdir -p "$run" "$config"
+
+enabled() {
+    value=$(sed -n "s/^${1}_enabled=//p" "$settings" 2>/dev/null || :)
+    case $value:$1 in
+        1:*|:adb) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+set_enabled() {
+    if [ -f "$settings" ]; then
+        sed "/^$1_enabled=/d" "$settings" >"$settings.next"
+    else
+        : >"$settings.next"
+    fi
+    printf '%s_enabled=%s\n' "$1" "$2" >>"$settings.next"
+    mv -f "$settings.next" "$settings"
+}
+address() {
+    if [ -n "${PLUMOS_NETWORK_BIND_ADDRESS:-}" ]; then
+        printf '%s\n' "$PLUMOS_NETWORK_BIND_ADDRESS"
+    else
+        /bin/busybox ip -4 addr show dev wlan0 2>/dev/null |
+            awk '$1=="inet" {sub("/.*", "", $2); print $2; exit}'
+    fi
+}
+port() {
+    case $1 in
+        ssh) printf '%s\n' "${PLUMOS_SSH_PORT:-22}" ;;
+        ftp) printf '%s\n' "${PLUMOS_FTP_PORT:-21}" ;;
+        sftp) printf '%s\n' "${PLUMOS_SFTP_PORT:-2222}" ;;
+        samba) printf '%s\n' "${PLUMOS_SMB_PORT:-445}" ;;
+    esac
+}
+pid_of() {
+    pid=$(cat "$run/$1.pid" 2>/dev/null) || return 1
+    case $pid in ''|*[!0-9]*) return 1 ;; esac
+    kill -0 "$pid" 2>/dev/null || return 1
+    exe=$(readlink "/proc/$pid/exe") || return 1
+    case "$1:${exe##*/}" in
+        ssh:dropbear|sftp:dropbear|samba:smbd|ftp:busybox) printf '%s\n' "$pid" ;;
+        *) return 1 ;;
+    esac
+}
+write_status() {
+    printf 'service=%s\nstate=%s\nsummary=%s\n' "$service" "$1" "$2"
+}
+status() {
+    if [ "$service" = adb ]; then
+        udc=/sys/kernel/config/usb_gadget/plumosrgds/UDC
+        if [ -r "$udc" ] && [ -n "$(cat "$udc")" ]; then
+            if enabled adb; then write_status running 'USB ADB'
+            else write_status restart-to-disable 'Disable on next boot'; fi
+        elif enabled adb; then write_status restart-to-enable 'Enable on next boot'
+        else write_status stopped 'USB ADB stopped'; fi
+    elif pid_of "$service" >/dev/null; then
+        write_status running "$service port $(port "$service")"
+    elif enabled "$service" && [ -z "$(address)" ]; then
+        write_status waiting_network 'Connect Wi-Fi to start this service'
+    else
+        write_status stopped "$service stopped"
+    fi
+}
+smb_config() {
+    mkdir -p "$run/samba/" "$run/samba/lock" "$run/samba/state" "$run/samba/cache" "$run/samba/rpc"
+    cat >"$run/samba/smb.conf" <<CONF
+[global]
+server role = standalone server
+netbios name = PLUMOS-RGDS
+security = user
+interfaces = $1
+bind interfaces only = yes
+server min protocol = SMB2
+smb ports = $(port samba)
+disable netbios = yes
+load printers = no
+printing = bsd
+printcap name = /dev/null
+disable spoolss = yes
+passdb backend = smbpasswd:$config/smbpasswd
+pid directory = $run/samba
+lock directory = $run/samba/lock
+state directory = $run/samba/state
+cache directory = $run/samba/cache
+private dir = $run/samba
+ncalrpc dir = $run/samba/rpc
+log file = $run/samba.log
+max smbd processes = 12
+[IPC$]
+path = $run/samba
+read only = yes
+guest ok = no
+[SDCARD]
+path = $media
+valid users = root
+guest ok = no
+read only = no
+CONF
+}
+import_ssh_keys() {
+    keys=/storage/.ssh/authorized_keys
+    source=$media/Network/authorized_keys
+    [ -s "$source" ] || { [ -s "$keys" ] && return 0; return 78; }
+    mkdir -p /storage/.ssh
+    chmod 0700 /storage/.ssh
+    next=$(mktemp /storage/.ssh/authorized_keys-rgds.XXXXXX) || return 1
+    filtered=$(awk '
+        ($1 == "ssh-ed25519" || $1 == "ssh-rsa" || $1 ~ /^ecdsa-sha2-nistp(256|384|521)$/) &&
+        length($2) >= 40 && length($2) <= 16384 && $2 ~ /^[A-Za-z0-9+\/=]+$/ {
+            print $1, $2
+        }' "$source")
+    if [ -z "$filtered" ]; then
+        rm -f "$next"
+        [ -s "$keys" ] && return 0
+        return 78
+    fi
+    [ ! -f "$keys" ] || cat "$keys" >"$next"
+    printf '%s\n' "$filtered" | while IFS= read -r key; do
+        blob=${key#* }
+        if ! awk -v blob="$blob" '
+            { for (field=1; field<=NF; field++) if ($field==blob) found=1 }
+            END { exit !found }
+        ' "$next"; then
+            printf '\n%s\n' "$key" >>"$next"
+        fi
+    done
+    chmod 0600 "$next"
+    mv -fT "$next" "$keys"
+}
+set_samba_password() {
+    smb_config 127.0.0.1
+    "$assets/bin/smbpasswd" -c "$run/samba/smb.conf" -s -a root
+}
+create_samba_login() {
+    [ ! -s "$config/smbpasswd" ] || return 0
+    password=$(od -An -N9 -tx1 /dev/urandom | tr -d ' \n')
+    [ "${#password}" -eq 18 ] || return 1
+    printf '%s\n%s\n' "$password" "$password" | set_samba_password >/dev/null || return 1
+    printf '%s\n' "$password" >"$config/samba-client-password.next"
+    mv -fT "$config/samba-client-password.next" "$config/samba-client-password"
+}
+password_login_available() {
+    [ -r /etc/shadow ] && awk -F: '
+        $1 == "root" && $2 != "" && $2 !~ /^[!*]/ { found=1 }
+        END { exit !found }
+    ' /etc/shadow
+}
+preflight() {
+    case $service in
+        ssh|sftp)
+            if [ "$action" = start ]; then
+                import_ssh_keys || {
+                    rc=$?
+                    [ "$rc" -eq 78 ] || return "$rc"
+                }
+            fi
+            password_login_available || [ -s /storage/.ssh/authorized_keys ] || return 78 ;;
+        samba) create_samba_login ;;
+    esac
+}
+launch() {
+    pid_of "$service" >/dev/null && return 0
+    host=$(address)
+    [ -n "$host" ] || return 0
+    number=$(port "$service")
+    case $service in
+        ssh|sftp)
+            key=$config/ssh_host_ed25519_key
+            [ -s "$key" ] || "$assets/bin/dropbearkey" -t ed25519 -f "$key" >>"$run/$service.log" 2>&1
+            set -- "$assets/bin/dropbear" -F -E -j -k -p "$host:$number" -r "$key"
+            password_login_available || set -- "$@" -s
+            if [ "$service" = sftp ]; then
+                set -- "$@" -c "$assets/bin/sftp-server -d $media"
+            fi
+            ;;
+        ftp) set -- "$bb" tcpsvd -c 12 "$host" "$number" "$bb" ftpd -A -t 120 "$media" ;;
+        samba)
+            smb_config "$host"
+            export TMPDIR="$run/samba"
+            set -- "$assets/bin/smbd" -F --no-process-group -s "$run/samba/smb.conf" ;;
+    esac
+    setsid "$@" >>"$run/$service.log" 2>&1 </dev/null 9>&- &
+    printf '%s\n' "$!" >"$run/$service.pid"
+    sleep 0.3
+    pid_of "$service" >/dev/null
+}
+stop() {
+    if pid=$(pid_of "$service"); then
+        kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || :
+        for wait in 1 2 3 4 5; do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.1
+        done
+    fi
+    rm -f "$run/$service.pid"
+}
+
+case $action in
+    status) ;;
+    *)
+        exec 9>"$run/control.lock"
+        "$root/bin/flock" -x 9 ;;
+esac
+case $action in
+    quiesce)
+        for service in ssh ftp sftp samba; do stop; done
+        exit 0 ;;
+    start-enabled)
+        for service in ssh ftp sftp samba; do
+            if enabled "$service" && preflight; then launch || :; fi
+        done
+        exit 0 ;;
+esac
+case $service in ssh|ftp|sftp|samba|adb) ;; *) exit 2 ;; esac
+case $action in
+    status) status ;;
+    start)
+        preflight
+        [ "$service" = adb ] || launch
+        set_enabled "$service" 1 ;;
+    stop)
+        [ "$service" = adb ] || stop
+        set_enabled "$service" 0 ;;
+    password)
+        [ "$service" = samba ] || exit 2
+        set_samba_password
+        rm -f "$config/samba-client-password" ;;
+    *) exit 2 ;;
+esac
