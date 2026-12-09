@@ -187,12 +187,14 @@ static bool valid_mode1(const uint8_t *sector, const uint32_t table[256])
                    ((uint32_t)sector[2066] << 16) | ((uint32_t)sector[2067] << 24));
 }
 
-static bool rip(int fd, struct disc *disc, FILE *image)
+static bool rip(int fd, struct disc *disc, FILE *image, uint32_t first_audio_pregap)
 {
     uint8_t buffer[BATCH][READ_SIZE];
     uint32_t edc_table[256];
     make_edc_table(edc_table);
     uint32_t data_end = disc->last == 1 ? disc->leadout : disc->tracks[2].start;
+    if (first_audio_pregap != NO_LBA)
+        data_end = first_audio_pregap;
     uint32_t next_progress = 0;
 
     for (uint32_t lba = 0; lba < disc->leadout;) {
@@ -236,6 +238,10 @@ static bool rip(int fd, struct disc *disc, FILE *image)
                     return false;
                 }
             } else {
+                if (address == first_audio_pregap && mode1_header(sector, address)) {
+                    fprintf(stderr, "Specified audio pregap starts inside the Mode 1 track.\n");
+                    return false;
+                }
                 record_pregap(disc, address, sector + RAW_SIZE);
             }
             if (fwrite(sector, RAW_SIZE, 1, image) != 1) {
@@ -281,8 +287,8 @@ static bool write_cue(FILE *cue, const struct disc *disc)
 
 int main(int argc, char **argv)
 {
-    if (argc != 3) {
-        fprintf(stderr, "Usage: %s /dev/rdiskN new-output-directory\n", argv[0]);
+    if (argc != 3 && argc != 4) {
+        fprintf(stderr, "Usage: %s /dev/rdiskN new-output-directory [track-02-index-00-LBA]\n", argv[0]);
         return 2;
     }
 
@@ -298,6 +304,18 @@ int main(int argc, char **argv)
         fprintf(stderr, "Could not identify a supported CD in %s.\n", argv[1]);
         return 1;
     }
+    uint32_t first_audio_pregap = NO_LBA;
+    if (argc == 4) {
+        char *end;
+        errno = 0;
+        const unsigned long lba = strtoul(argv[3], &end, 10);
+        if (errno || !argv[3][0] || *end || disc.last < 2 || lba <= 16 || lba >= disc.tracks[2].start) {
+            fprintf(stderr, "Invalid track 02 INDEX 00 LBA for this disc.\n");
+            close(fd);
+            return 2;
+        }
+        first_audio_pregap = (uint32_t)lba;
+    }
     if (mkdir(argv[2], 0755) < 0) {
         perror(argv[2]);
         close(fd);
@@ -311,7 +329,7 @@ int main(int argc, char **argv)
         const int image_fd = openat(dir, "disc.bin", O_WRONLY | O_CREAT | O_EXCL, 0644);
         FILE *image = image_fd < 0 ? NULL : fdopen(image_fd, "wb");
         if (image) {
-            ok = rip(fd, &disc, image);
+            ok = rip(fd, &disc, image, first_audio_pregap);
             if (fclose(image) != 0) {
                 perror("Close disc.bin");
                 ok = false;
