@@ -53,6 +53,7 @@ Beetle Saturnでは日本版にsega_101.bin、北米・欧州版にmpr-17933.bin
 | Elektronika BK · bk | `BIOS/bk/B11M_BOS.ROM`, `BIOS/bk/B11M_EXT.ROM`, `BIOS/bk/BAS11M_0.ROM`, `BIOS/bk/BAS11M_1.ROM`, `BIOS/bk/DISK_327.ROM`, `BIOS/bk/BASIC10.ROM`, `BIOS/bk/FOCAL10.ROM`, `BIOS/bk/MONIT10.ROM` |
 | Pokémon Mini · pokemini | `BIOS/bios.min` |
 | Palm OS · mu | `BIOS/palmos40-en-m500.rom`, `BIOS/palmos41-en-m515.rom`, `BIOS/palmos52-en-t3.rom`, `BIOS/palmos60-en-t3.rom` |
+| Wolfenstein 3D · ECWolf | ゲームデータと別に `BIOS/ecwolf.pk3` が必要です。[Libretroのファイル情報](https://github.com/libretro/libretro-database/blob/master/dat/System.dat) |
 | TI-83 · numero | `BIOS/ti83se.rom`, `BIOS/ti83plus.rom`, `BIOS/ti83.rom` |
 
 ARMSX2は吸い出したPS2 BIOSを内容から識別します。PPSSPPにPSP BIOSは不要です。DS用ファイルの行はRetroArchのmelonDSが対象です。BlueMSXはBIOS/MachinesとBIOS/Databasesにある追加データを利用できます。

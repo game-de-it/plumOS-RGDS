@@ -53,6 +53,7 @@ Beetle Saturn uses sega_101.bin for Japan and mpr-17933.bin for North America an
 | Elektronika BK · bk | `BIOS/bk/B11M_BOS.ROM`, `BIOS/bk/B11M_EXT.ROM`, `BIOS/bk/BAS11M_0.ROM`, `BIOS/bk/BAS11M_1.ROM`, `BIOS/bk/DISK_327.ROM`, `BIOS/bk/BASIC10.ROM`, `BIOS/bk/FOCAL10.ROM`, `BIOS/bk/MONIT10.ROM` |
 | Pokémon Mini · pokemini | `BIOS/bios.min` |
 | Palm OS · mu | `BIOS/palmos40-en-m500.rom`, `BIOS/palmos41-en-m515.rom`, `BIOS/palmos52-en-t3.rom`, `BIOS/palmos60-en-t3.rom` |
+| Wolfenstein 3D · ECWolf | Place the engine file at `BIOS/ecwolf.pk3` in addition to the game data. [Libretro file information](https://github.com/libretro/libretro-database/blob/master/dat/System.dat) |
 | TI-83 · numero | `BIOS/ti83se.rom`, `BIOS/ti83plus.rom`, `BIOS/ti83.rom` |
 
 ARMSX2 identifies dumped PS2 BIOS files by their contents. PPSSPP does not require a PSP BIOS. The DS entries apply to the RetroArch melonDS profile. BlueMSX can use additional BIOS/Machines and BIOS/Databases data.
