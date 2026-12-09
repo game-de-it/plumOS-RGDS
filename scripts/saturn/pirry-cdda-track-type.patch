@@ -1,0 +1,460 @@
+--- a/yabause/src/cs2.c
++++ b/yabause/src/cs2.c
+@@ -112,6 +112,70 @@
+    Cs2Area->reg.CR2 = (Cs2Area->ctrladdr << 8) | Cs2Area->track;
+    Cs2Area->reg.CR3 = (u16)((Cs2Area->index << 8) | ((Cs2Area->FAD >> 16) & 0xFF));
+    Cs2Area->reg.CR4 = (u16) Cs2Area->FAD; 
++}
++
++/* The TOC control bit describes the track even when CD-DA sample bytes
++   happen to start with the same pattern as a data-sector sync header. */
++static int Cs2TrackIsAudio(u32 fad)
++{
++   const u8 track = Cs2FADToTrack(fad);
++   if (track < 1 || track > 99)
++      return -1;
++   return (Cs2Area->TOC[track - 1] & 0x40000000u) == 0;
++}
++
++/* Some raw dumps applied CD-ROM scrambling to CD-DA sectors as well. The
++   sync marker overwrote the first three PCM frames in each affected sector. */
++static u32 cdda_previous_fad = 0xFFFFFFFFu;
++static s16 cdda_previous_tail[2];
++
++static s16 Cs2AudioSample(const u8 *pcm)
++{
++   return (s16)((pcm[1] << 8) | pcm[0]);
++}
++
++static void Cs2RestoreScrambledAudio(u8 *sector, u32 fad)
++{
++   static u8 scramble[2352 - 12];
++   static int ready;
++   unsigned i;
++
++   if (!ready)
++   {
++      unsigned shift = 1;
++      for (i = 0; i < sizeof(scramble); ++i)
++      {
++         unsigned bit;
++         for (bit = 0; bit < 8; ++bit)
++         {
++            scramble[i] |= (shift & 1) << bit;
++            shift = (shift >> 1) | (((shift ^ (shift >> 1)) & 1) << 14);
++         }
++      }
++      ready = 1;
++   }
++
++   for (i = 0; i < sizeof(scramble); ++i)
++      sector[i + 12] ^= scramble[i];
++
++   /* Interpolate across a contiguous sector boundary. On a seek the last
++      frame of the old sector is unrelated to the new one. */
++   for (i = 0; i < 2; ++i)
++   {
++      const s16 next = Cs2AudioSample(sector + 12 + 2 * i);
++      const s16 previous = (fad > 0 && cdda_previous_fad == fad - 1)
++                         ? cdda_previous_tail[i] : next;
++      unsigned frame;
++      for (frame = 0; frame < 3; ++frame)
++      {
++         const int step = (int)frame + 1;
++         const u16 sample = (u16)(previous + ((int)next - previous) * step / 4);
++         sector[4 * frame + 2 * i] = (u8)sample;
++         sector[4 * frame + 2 * i + 1] = (u8)(sample >> 8);
++      }
++      cdda_previous_tail[i] = Cs2AudioSample(sector + 2348 + 2 * i);
++   }
++   cdda_previous_fad = fad;
+ }
+ 
+ //////////////////////////////////////////////////////////////////////////////
+@@ -820,6 +884,7 @@
+   Cs2Area->reg.HIRQ = 0xFFFF;
+   Cs2Area->reg.HIRQMASK = 0x0000;
+ 
++  cdda_previous_fad = 0xFFFFFFFFu;
+   Cs2Area->playFAD = 0xFFFFFFFF;
+   Cs2Area->playendFAD = 0xFFFFFFFF;
+   Cs2Area->playtype = 0;
+@@ -1102,7 +1167,7 @@
+          }
+          case CDB_STAT_SEEK:
+ 		 {
+-			 if (!Cs2Area->isbufferfull){
++			 if (!Cs2Area->isbufferfull || Cs2TrackIsAudio(Cs2Area->FAD) == 1){
+ 				 Cs2Area->status = CDB_STAT_PLAY;
+ 				 Cs2Area->options = 0x8;
+ 			 }
+@@ -4029,81 +4094,50 @@
+ //////////////////////////////////////////////////////////////////////////////
+ 
+ int Cs2ReadFilteredSector(u32 rfsFAD, partition_struct **partition) {
+-  char syncheader[12] = { 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+-                          0xFF, 0xFF, 0xFF, 0x00};
+-  int isaudio = 0;
++  const unsigned char sync_header[12] = {
++    0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00
++  };
++  int isaudio = Cs2TrackIsAudio(rfsFAD);
++  int has_sync;
+ 
+-  if (Cs2Area->outconcddev != NULL && !Cs2Area->isbufferfull)
+-  {     
+-     // read a sector using cd interface function to workblock.data
+-     if (!Cs2Area->cdi->ReadSectorFAD(rfsFAD, Cs2Area->workblock.data))
+-     {
+-        *partition = NULL;
+-        return -2;
+-     }
++  *partition = NULL;
++  if (isaudio == 0 && (Cs2Area->outconcddev == NULL || Cs2Area->isbufferfull))
++    return -1;
+ 
+-     Cs2Area->workblock.size = Cs2Area->getsectsize;
+-     Cs2Area->workblock.FAD = rfsFAD;
++  if (!Cs2Area->cdi->ReadSectorFAD(rfsFAD, Cs2Area->workblock.data))
++    return -2;
+ 
+-     if (memcmp(syncheader, Cs2Area->workblock.data, 12) != 0) isaudio = 1;
++  has_sync = memcmp(sync_header, Cs2Area->workblock.data, sizeof(sync_header)) == 0;
++  if (isaudio < 0)
++    isaudio = !has_sync;
++  else if (isaudio && has_sync)
++    Cs2RestoreScrambledAudio(Cs2Area->workblock.data, rfsFAD);
+ 
+-     // force 1x speed if reading from an audio track
+-     Cs2Area->isaudio = isaudio;
+-     Cs2SetTiming(1);
++  Cs2Area->isaudio = isaudio;
++  Cs2SetTiming(1);
++  if (isaudio)
++  {
++    return ScspReceiveCDDA(Cs2Area->workblock.data) ? 0 : -1;
++  }
+ 
+-     // if mode 2 track, setup the subheader values
+-     if (isaudio)
+-     {
+-        ScspReceiveCDDA(Cs2Area->workblock.data);
+-        *partition = NULL;
+-        return 0;
+-     }
+-     else if (Cs2Area->workblock.data[0xF] == 0x02)
+-     {
+-        // if it's form 2 data the sector size should be 2324
+-        if (Cs2Area->workblock.data[0x12] & 0x20) Cs2Area->workblock.size = 2324;
++  if (Cs2Area->outconcddev == NULL || Cs2Area->isbufferfull)
++    return -1;
+ 
+-        Cs2Area->workblock.fn = Cs2Area->workblock.data[0x10];
+-        Cs2Area->workblock.cn = Cs2Area->workblock.data[0x11];
+-        Cs2Area->workblock.sm = Cs2Area->workblock.data[0x12];
+-        Cs2Area->workblock.ci = Cs2Area->workblock.data[0x13];
+-     }
+-
++  Cs2Area->workblock.size = Cs2Area->getsectsize;
++  Cs2Area->workblock.FAD = rfsFAD;
++  if (Cs2Area->workblock.data[0xF] == 0x02)
++  {
++    if (Cs2Area->workblock.data[0x12] & 0x20)
++      Cs2Area->workblock.size = 2324;
+ 
+-     // pass workblock to filter function(after it identifies partition,
+-     // it should allocate the partition block, setup/change the partition
+-     // values, and copy workblock to the allocated block)        
+-     *partition = Cs2FilterData(Cs2Area->outconcddev, isaudio);
+-     return 0;
+-  }
+-  else{
+-    // read a sector using cd interface function to workblock.data
+-    if (!Cs2Area->cdi->ReadSectorFAD(rfsFAD, Cs2Area->workblock.data))
+-    {
+-      *partition = NULL;
+-      return -2;
+-    }
+-
+-    Cs2Area->workblock.size = Cs2Area->getsectsize;
+-    Cs2Area->workblock.FAD = rfsFAD;
+-
+-    if (memcmp(syncheader, Cs2Area->workblock.data, 12) != 0) isaudio = 1;
+-
+-    // force 1x speed if reading from an audio track
+-    Cs2Area->isaudio = isaudio;
+-    Cs2SetTiming(1);
+-
+-    // if mode 2 track, setup the subheader values
+-    if (isaudio)
+-    {
+-      ScspReceiveCDDA(Cs2Area->workblock.data);
+-      *partition = NULL;
+-      return 0;
+-    }
++    Cs2Area->workblock.fn = Cs2Area->workblock.data[0x10];
++    Cs2Area->workblock.cn = Cs2Area->workblock.data[0x11];
++    Cs2Area->workblock.sm = Cs2Area->workblock.data[0x12];
++    Cs2Area->workblock.ci = Cs2Area->workblock.data[0x13];
+   }
+ 
+-  *partition = NULL;
+-  return -1;
++  *partition = Cs2FilterData(Cs2Area->outconcddev, 0);
++  return 0;
+ }
+ 
+ char * Cs2GetCurrentGmaecode(){
+@@ -4384,6 +4418,7 @@
+    yread(&check, (void *)&Cs2Area->reg, sizeof(blockregs_struct), 1, fp);
+ 
+    // Read current Status variables(needs a reRead)
++   cdda_previous_fad = 0xFFFFFFFFu;
+    yread(&check, (void *)&Cs2Area->FAD, 4, 1, fp);
+    yread(&check, (void *)&Cs2Area->status, 1, 1, fp);
+    yread(&check, (void *)&Cs2Area->options, 1, 1, fp);
+--- a/yabause/src/scsp.c
++++ b/yabause/src/scsp.c
+@@ -1937,7 +1937,10 @@
+ static union {
+    u8 data[CDDA_NUM_BUFFERS*2352];
+ } cddabuf;
+-static unsigned int cdda_next_in=0;               // Next sector buffer offset to receive into
++/* The CD block publishes whole sectors. The sound thread alone advances
++   the read position, so a sector write cannot move the PCM cursor. */
++static u64 cdda_write_pos;
++static u64 cdda_read_pos;
+ /* Separate volume for CD music and game sound effects, in percent (100 = unchanged).
+    In the active core CD music is added raw to the mix buffer in `scsp_update` (no level, no attenuation), while
+    sound effects pass the envelope and attenuation first, so music can mask effects. The CD level set by the game
+@@ -1964,7 +1967,6 @@
+ void ScspSetCddaVolume(int v) { g_cdda_vol = (v < 0) ? 0 : (v > 150 ? 150 : v); }
+ void ScspSetSfxVolume (int v) { g_sfx_vol  = (v < 0) ? 0 : (v > 150 ? 150 : v); }
+ 
+-static u32 cdda_out_left;                       // Bytes of CDDA left to output
+ 
+ ////////////////////////////////////////////////////////////////
+ 
+@@ -4149,16 +4151,11 @@
+       }
+    }
+ 
+-   /* Do not add `&& g_cdda_vol > 0` here: the CD buffer would never drain at volume 0
+-      (`cdda_out_left -= this_len * 4` below) and the ring would fill up. The loop therefore always runs,
+-      only the addition is skipped at 0. */
+-   if (cdda_out_left > 0)
++   u64 read_pos = __atomic_load_n(&cdda_read_pos, __ATOMIC_RELAXED);
++   const u64 available = __atomic_load_n(&cdda_write_pos, __ATOMIC_ACQUIRE) - read_pos;
++   if (available)
+    {
+-      if (len > cdda_out_left / 4)
+-         scsp_buf_len = cdda_out_left / 4;
+-      else
+-         scsp_buf_len = len;
+-
++      scsp_buf_len = (len > available / 4) ? (u32)(available / 4) : len;
+       scsp_buf_pos = 0;
+ 
+       /* fetch the level of slots 16/17 (EXTS L/R) once per block */
+@@ -4171,9 +4168,8 @@
+       /* May need to wrap around the buffer, so use nested loops */
+       while (scsp_buf_pos < scsp_buf_len)
+       {
+-         s32 temp = cdda_next_in - cdda_out_left;
+-         s32 outpos = (temp < 0) ? temp + sizeof(cddabuf.data) : temp;
+-         u8 *buf = &cddabuf.data[outpos];
++         const u32 outpos = read_pos % sizeof(cddabuf.data);
++         const u8 *buf = &cddabuf.data[outpos];
+ 
+          u32 scsp_buf_target;
+          u32 this_len = scsp_buf_len - scsp_buf_pos;
+@@ -4212,8 +4208,9 @@
+             scsp_dsp.exts[1] = (s16)((lb[3] << 8) | lb[2]);
+          }
+ 
+-         cdda_out_left -= this_len * 4;
++         read_pos += this_len * 4;
+       }
++      __atomic_store_n(&cdda_read_pos, read_pos, __ATOMIC_RELEASE);
+    }
+    else if (Cs2Area->isaudio)
+    {
+@@ -5657,16 +5654,15 @@
+    accepted at all, so there is no 2352-byte memcpy and no ring management. `g_cdda_vol` is set live by the menu
+    (ScspSetCddaVolume) and read fresh on every call, so turning it back up works; it takes a few seconds until the ring
+    has refilled. Unlike the output loop (which must keep running while muted, or the ring would fill up), nothing
+-   arrives here when muted, so `cdda_out_left` does not grow. */
++   arrives here when muted, so the input queue does not grow. */
+ static int CddaMute(void) {
+   return g_cdda_mute > 0 || g_cdda_vol == 0;
+ }
+ 
+ void new_scsp_run_sample()
+ {
+-   s32 temp = cdda_next_in - cdda_out_left;
+-   s32 outpos = (temp < 0) ? temp + sizeof(cddabuf.data) : temp;
+-   u8 *buf = &cddabuf.data[outpos];
++   const u64 read_pos = __atomic_load_n(&cdda_read_pos, __ATOMIC_RELAXED);
++   const u64 write_pos = __atomic_load_n(&cdda_write_pos, __ATOMIC_ACQUIRE);
+ 
+    s16 out_l = 0;
+    s16 out_r = 0;
+@@ -5678,12 +5674,13 @@
+    static s16 last_cd_l = 0;
+    static s16 last_cd_r = 0;
+ 
+-   if ((s32)cdda_out_left > 0)
++   if (read_pos != write_pos)
+    {
++      const u8 *buf = &cddabuf.data[read_pos % sizeof(cddabuf.data)];
+       cd_in_l = (s16)((buf[1] << 8) | buf[0]);
+       cd_in_r = (s16)((buf[3] << 8) | buf[2]);
+ 
+-      cdda_out_left -= 4;   /* must also run when muted, or the boost hysteresis in ScspReceiveCDDA tips over */
++      __atomic_store_n(&cdda_read_pos, read_pos + 4, __ATOMIC_RELEASE);
+       if (CddaMute()) { cd_in_l = 0; cd_in_r = 0; }
+       /* CD music volume from the menu; 0 = off */
+       else if (g_cdda_vol != 100) {
+@@ -5827,46 +5824,34 @@
+ 
+ //////////////////////////////////////////////////////////////////////////////
+ 
+-void
++int
+ ScspReceiveCDDA (const u8 *sector)
+-{	
+-   /* Only the timing adjustment is skipped when boost is off; the copy into the ring always runs. */
+-   /* With `mute cdda` the sectors are not accepted at all: no 2352-byte memcpy, no ring management. This matters
+-      because the CD block runs in the emulation thread (cs2.c calls ScspReceiveCDDA) while sound generation runs
+-      on another core. `cdda boost` adapts the CD read speed so the ring does not run empty below full emulation
+-      speed; it is cheap and stays on. */
+-   if (CddaMute()) return;
++{
++   const u64 write_pos = __atomic_load_n(&cdda_write_pos, __ATOMIC_RELAXED);
++   const u64 queued = write_pos - __atomic_load_n(&cdda_read_pos, __ATOMIC_ACQUIRE);
+ 
++   if (CddaMute())
++      return 1;
++
++   /* Preserve Pirry's CD clock adjustment while the audio thread drains
++      the queue. Retry a sector when there is no space to publish it. */
++   if (queued < sizeof(cddabuf.data) / 2)
+    {
+-      // If buffer is half empty or less, boost timing for a bit until we've buffered a few sectors
+-      if (cdda_out_left < (sizeof(cddabuf.data) / 2))
+-      {
+-         Cs2Area->isaudio = 0;
+-         Cs2SetTiming(1);
+-         Cs2Area->isaudio = 1;
+-      }
+-      else if (cdda_out_left > (sizeof(cddabuf.data) * 3 / 4 ))
+-         Cs2SetTiming(0);
+-      else
+-      {
+-         Cs2Area->isaudio = 1;
+-         Cs2SetTiming(1);
+-      }
++      Cs2Area->isaudio = 0;
++      Cs2SetTiming(1);
++      Cs2Area->isaudio = 1;
+    }
++   else if (queued > sizeof(cddabuf.data) * 3 / 4)
++      Cs2SetTiming(0);
++   else
++      Cs2SetTiming(1);
+ 
+-  memcpy(cddabuf.data+cdda_next_in, sector, 2352);
+-  if (sizeof(cddabuf.data)-cdda_next_in <= 2352)
+-     cdda_next_in = 0;
+-  else
+-     cdda_next_in += 2352;
++   if (queued > sizeof(cddabuf.data) - 2352)
++      return 0;
+ 
+-  cdda_out_left += 2352;
+-
+-  if (cdda_out_left > sizeof(cddabuf.data))
+-    {
+-      SCSPLOG ("WARNING: CDDA buffer overrun\n");
+-      cdda_out_left = sizeof(cddabuf.data);
+-    }
++   memcpy(cddabuf.data + write_pos % sizeof(cddabuf.data), sector, 2352);
++   __atomic_store_n(&cdda_write_pos, write_pos + 2352, __ATOMIC_RELEASE);
++   return 1;
+ }
+ 
+ 
+@@ -6828,8 +6813,12 @@
+   ywrite(&check, (void *)&ScspInternalVars->scsptiming1, sizeof(u32), 1, fp);
+   ywrite(&check, (void *)&ScspInternalVars->scsptiming2, sizeof(u32), 1, fp);
+ 
+-  ywrite(&check, (void *)&cdda_next_in, sizeof(u32), 1, fp);
+-  ywrite(&check, (void *)&cdda_out_left, sizeof(u32), 1, fp);
++  /* Older states carry the two counters, but never include the PCM bytes. */
++  {
++    u32 discarded_cdda_counter = 0;
++    ywrite(&check, &discarded_cdda_counter, sizeof(u32), 1, fp);
++    ywrite(&check, &discarded_cdda_counter, sizeof(u32), 1, fp);
++  }
+   ywrite(&check, (void *)&scsp_mute_flags, sizeof(u32), 1, fp);
+   ywrite(&check, (void *)&scspsoundlen, sizeof(u32), 1, fp);
+   ywrite(&check, (void *)&scsplines, sizeof(u32), 1, fp);
+@@ -6857,12 +6846,6 @@
+   g_loadsnd_loaded = 1;   /* ScspUnLockThread refills after a load */
+   s_state_new_core_file = -1;   /* otherwise the core value of an earlier loaded state would remain */
+ 
+-  /* The CD audio ring is reset at the END of this function, not here: cdda_next_in/cdda_out_left are read back
+-     from the state further below (version >= 3) and would overwrite an early reset. The ring contents (cddabuf.data)
+-     are deliberately not part of the state file (that would change the file format); a reset is enough because the
+-     CD block refills it afterwards. */
+-
+-
+   // Read 68k registers first
+   yread(&check, (void *)&IsM68KRunning, 1, 1, fp);
+   yread(&check, (void *)&savedcycles, sizeof(u32), 1, fp);
+@@ -7223,8 +7206,9 @@
+ 
+     if (version >= 3) {
+       const int statecore_old = 0;
+-      yread(&check, (void *)&cdda_next_in, sizeof(u32), 1, fp);
+-      yread(&check, (void *)&cdda_out_left, sizeof(u32), 1, fp);
++      u32 discarded_cdda_counter;
++      yread(&check, &discarded_cdda_counter, sizeof(u32), 1, fp);
++      yread(&check, &discarded_cdda_counter, sizeof(u32), 1, fp);
+       yread(&check, (void *)&scsp_mute_flags, sizeof(u32), 1, fp);
+       /* scspsoundlen is derived from the video format; a value from the file is ignored (it would not match
+          scspsoundbufsize / scsp_alloc_bufs(), see ScspChangeVideoFormat) */
+@@ -7234,18 +7218,10 @@
+       yread(&check, (void *)&scsplines, sizeof(u32), 1, fp);
+     }
+ 
+-  /* Reset the CD audio ring here, after cdda_next_in/cdda_out_left were read back from the state (an earlier reset
+-     would be overwritten). The CD block refills the ring; at most one sector of music is lost. */
+-  {
+-    static int reset_on = -1;
+-    if (reset_on < 0) {
+-      reset_on = 1;
+-    }
+-    if (reset_on) {
+-      cdda_next_in  = 0;
+-      cdda_out_left = 0;
+-    }
+-  }
++  /* The sound thread is paused during state load. The disc refills this
++     queue because its PCM contents are not part of the state. */
++  __atomic_store_n(&cdda_write_pos, 0, __ATOMIC_RELAXED);
++  __atomic_store_n(&cdda_read_pos, 0, __ATOMIC_RELAXED);
+ 
+   /* For states older than v4 the 68k state is missing: it would keep PC, SR, D0-D7, A0-A7, USP and ISP of the running
+      session while the sound RAM is replaced, and so run in a foreign driver image. Reset the 68k after the new sound
+--- a/yabause/src/scsp.h
++++ b/yabause/src/scsp.h
+@@ -129,7 +129,7 @@
+ void M68KExec(s32 cycles);
+ void ScspExec(void);
+ void ScspConvert32uto16s(s32 *srcL, s32 *srcR, s16 *dst, u32 len);
+-void ScspReceiveCDDA(const u8 *sector);
++int ScspReceiveCDDA(const u8 *sector);
+ int SoundSaveState(FILE *fp);
+ int SoundLoadState(FILE *fp, int version, int size);
+ void ScspSlotDebugStats(u8 slotnum, char *outstring);

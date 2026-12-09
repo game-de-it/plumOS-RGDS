@@ -1,0 +1,32 @@
+diff --git a/yabause/src/sh2core.c b/yabause/src/sh2core.c
+index ce7db65..379034a 100644
+--- a/yabause/src/sh2core.c
++++ b/yabause/src/sh2core.c
+@@ -2741,12 +2741,11 @@ void FASTCALL MSH2InputCaptureWriteWord(UNUSED u32 addr, UNUSED u16 data)
+    if (MSH2->onchip.TIER & 0x80)
+       SH2SendInterrupt(MSH2, (MSH2->onchip.VCRC >> 8) & 0x7F, (MSH2->onchip.IPRB >> 8) & 0xF);
+ 
+-   /* Demand-driven synchronous catch-up of the master SH2 so that the doorbell
+-      reaches it promptly. Never re-enter a CPU that is in the middle of a store
+-      (depth == 0): opcode handlers advance the PC only after the memory access
+-      returns, so a nested run would re-execute the store. The length is the
+-      cycle difference to the calling SH2. */
+-   if (CurrentSH2->depth < 4 && MSH2->depth == 0 && CurrentSH2 != MSH2) {
++   /* Catch up only when the capture can raise an interrupt. A masked capture
++      still updates FTCSR and FICR, but must not execute the other CPU here.
++      Never re-enter a CPU that is already executing a store. */
++   if ((MSH2->onchip.TIER & 0x80) && CurrentSH2->depth < 4 &&
++       MSH2->depth == 0 && CurrentSH2 != MSH2) {
+       const int dyn = SyncDynamic();
+       int syncCycle;
+       if (dyn)
+@@ -2807,7 +2806,8 @@ void FASTCALL SSH2InputCaptureWriteWord(UNUSED u32 addr, UNUSED u16 data)
+ 
+    /* Demand-driven catch-up with a re-entrancy guard, as in
+       MSH2InputCaptureWriteWord. */
+-   if (CurrentSH2->depth < 4 && SSH2->depth == 0 && CurrentSH2 != SSH2) {
++   if ((SSH2->onchip.TIER & 0x80) && CurrentSH2->depth < 4 &&
++       SSH2->depth == 0 && CurrentSH2 != SSH2) {
+       const int dyn = SyncDynamic();
+       int syncCycle;
+       if (dyn)

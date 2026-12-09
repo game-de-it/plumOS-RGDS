@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
 """Install the RGDS dual-screen DS profiles in an assembled emulator runtime."""
+import argparse
 import json
 from pathlib import Path
 import shutil
-import sys
 
-target = Path(sys.argv[1])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("target", type=Path)
+parser.add_argument("--catalog-only", action="store_true")
+args = parser.parse_args()
+target = args.target
 source = Path(__file__).resolve().parent
 
 catalog = target / "config/frontend/systems.json"
 document = json.loads(catalog.read_text())
 nds, = (system for system in document["systems"] if system["id"] == "nds")
 profiles = nds["launch_profiles"]
-for profile in ("standalone:drastic64", "standalone:dsperate", "standalone:dsperate-malisx2"):
+default_profile = "standalone:dsperate-malisx2"
+for profile in ("standalone:drastic64", "standalone:dsperate", default_profile):
     if profile not in profiles:
         profiles.append(profile)
+nds["default_launch_profile"] = default_profile
 catalog.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n")
+if args.catalog_only:
+    raise SystemExit(0)
 
 standalone = target / "bin/plumos-standalone-launch"
 body = standalone.read_text()
