@@ -159,21 +159,6 @@ replace('''  if (runtime_uses_bubble_display()) {
     add_unavailable_setting_entry(ui, "system_lid_suspend", "Lid Suspend");''')
 replace('    ui_printf(ui, "8. Network: Run Wi-Fi and SSH rescue\\n");',
         '    ui_printf(ui, "8. Network Settings: Connect Wi-Fi and manage services\\n");')
-replace('''    add_bool_setting_entry(ui, "network_adb_enabled", "ADB",
-                           device->adb_service_running);
-  }
-}
-
-static void add_network_information_entries''', '''    add_bool_setting_entry(ui, "network_adb_enabled", "ADB",
-                           device->adb_service_running);
-  }
-  if (runtime_device_is_rgds()) {
-    add_setting_entry(ui, "network_samba_login", "Samba Password", "A: Show");
-  }
-}
-
-static void add_network_information_entries''')
-
 replace('''  snprintf(status_message, sizeof(status_message), "%s %s failed",
            service, enable ? "start" : "stop");''', '''  if (WIFEXITED(rc) && WEXITSTATUS(rc) == 78) {
     set_status(ui, "SSH login is not configured in this system image.");
@@ -182,45 +167,7 @@ replace('''  snprintf(status_message, sizeof(status_message), "%s %s failed",
   snprintf(status_message, sizeof(status_message), "%s %s failed",
            service, enable ? "start" : "stop");''')
 
-replace('Port 22; SFTP depends on this service.',
-        'Port 22. Default login: root / plumos.')
-replace('SFTP uses SSH port 22; ON/OFF persists after reboot.',
-        'Port 22 with SSH enabled, or port 2222. Same login as SSH.')
-replace('SFTP uses the SSH service on port 22.',
-        'SFTP can also run independently on port 2222.')
-replace('Share is SDCARD; ON/OFF persists after reboot.',
-        'Share is SDCARD. Use root and view Samba Password here.')
-replace('Home is /storage; ON/OFF persists after reboot.',
-        'Read-only access to the SD card; ON/OFF persists after reboot.')
-replace('FTP home is /storage.', 'FTP opens the SD card read-only.')
 replace('Changes apply after reboot to avoid the MF vendor USB hang.',
         'Changes to USB ADB apply at the next boot.')
-
-replace('''  if (ui->screen == SCREEN_SETTINGS) {
-    if (handle_brightness_test_action''', '''  if (ui->screen == SCREEN_SETTINGS) {
-    if (ui->settings_category == SETTINGS_CATEGORY_NETWORK_SERVICE &&
-        ui->settings_cursor < ui->setting_count) {
-      struct setting_entry *entry = &ui->setting_entries[ui->settings_cursor];
-      if (strcmp(entry->id, "network_samba_login") == 0) {
-        if (action == ACTION_A && strcmp(entry->value, "A: Show") == 0) {
-          char file[PATH_MAX];
-          if (!join_path(file, sizeof(file), ui->plumos_root,
-                         "config/network/samba-client-password") ||
-              !read_first_line_file(file, entry->value, sizeof(entry->value))) {
-            copy_string(entry->value, sizeof(entry->value), "A: Show");
-            set_status(ui, "The generated password appears here after enabling Samba.");
-          } else {
-            set_status(ui, "Username: root. Press A again to hide.");
-          }
-          return;
-        }
-        copy_string(entry->value, sizeof(entry->value), "A: Show");
-        if (action == ACTION_A) {
-          set_status(ui, "");
-          return;
-        }
-      }
-    }
-    if (handle_brightness_test_action''')
 
 path.write_text(source)

@@ -43,7 +43,7 @@ port() {
     case $1 in
         ssh) printf '%s\n' "${PLUMOS_SSH_PORT:-22}" ;;
         ftp) printf '%s\n' "${PLUMOS_FTP_PORT:-21}" ;;
-        sftp) printf '%s\n' "${PLUMOS_SFTP_PORT:-2222}" ;;
+        sftp) port ssh ;;
         samba) printf '%s\n' "${PLUMOS_SMB_PORT:-445}" ;;
     esac
 }
@@ -68,6 +68,14 @@ status() {
             else write_status restart-to-disable 'Disable on next boot'; fi
         elif enabled adb; then write_status restart-to-enable 'Enable on next boot'
         else write_status stopped 'USB ADB stopped'; fi
+    elif [ "$service" = sftp ]; then
+        if enabled sftp && pid_of ssh >/dev/null; then
+            write_status running "SFTP port $(port ssh)"
+        elif enabled sftp && [ -z "$(address)" ]; then
+            write_status waiting_network 'Connect Wi-Fi to start this service'
+        else
+            write_status stopped 'SFTP stopped'
+        fi
     elif pid_of "$service" >/dev/null; then
         write_status running "$service port $(port "$service")"
     elif enabled "$service" && [ -z "$(address)" ]; then
@@ -78,6 +86,10 @@ status() {
 }
 smb_config() {
     mkdir -p "$run/samba/" "$run/samba/lock" "$run/samba/state" "$run/samba/cache" "$run/samba/rpc"
+    # Match the shared plumOS SMB login while keeping the filesystem owner.
+    printf 'root = plumos\n' >"$run/samba/smbusers"
+    printf 'root:0:XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX:4F26822B803282B051EF3A3CD7A5F58D:[U          ]:LCT-FFFFFFFF:\n' \
+        >"$run/samba/smbpasswd"
     cat >"$run/samba/smb.conf" <<CONF
 [global]
 server role = standalone server
@@ -92,7 +104,9 @@ load printers = no
 printing = bsd
 printcap name = /dev/null
 disable spoolss = yes
-passdb backend = smbpasswd:$config/smbpasswd
+passdb backend = smbpasswd:$run/samba/smbpasswd
+username map = $run/samba/smbusers
+map to guest = Never
 pid directory = $run/samba
 lock directory = $run/samba/lock
 state directory = $run/samba/state
@@ -108,6 +122,7 @@ guest ok = no
 [SDCARD]
 path = $media
 valid users = root
+force user = root
 guest ok = no
 read only = no
 CONF
@@ -142,18 +157,6 @@ import_ssh_keys() {
     chmod 0600 "$next"
     mv -fT "$next" "$keys"
 }
-set_samba_password() {
-    smb_config 127.0.0.1
-    "$assets/bin/smbpasswd" -c "$run/samba/smb.conf" -s -a root
-}
-create_samba_login() {
-    [ ! -s "$config/smbpasswd" ] || return 0
-    password=$(od -An -N9 -tx1 /dev/urandom | tr -d ' \n')
-    [ "${#password}" -eq 18 ] || return 1
-    printf '%s\n%s\n' "$password" "$password" | set_samba_password >/dev/null || return 1
-    printf '%s\n' "$password" >"$config/samba-client-password.next"
-    mv -fT "$config/samba-client-password.next" "$config/samba-client-password"
-}
 samba_guest_files() {
     cat /etc/passwd >"$run/samba/passwd"
     printf '%s\n' 'nobody:x:65534:65534:nobody:/nonexistent:/bin/false' >>"$run/samba/passwd"
@@ -179,7 +182,6 @@ preflight() {
                 }
             fi
             password_login_available || [ -s /storage/.ssh/authorized_keys ] || return 78 ;;
-        samba) create_samba_login ;;
     esac
 }
 launch() {
@@ -188,16 +190,13 @@ launch() {
     [ -n "$host" ] || return 0
     number=$(port "$service")
     case $service in
-        ssh|sftp)
+        ssh)
             key=$config/ssh_host_ed25519_key
             [ -s "$key" ] || "$assets/bin/dropbearkey" -t ed25519 -f "$key" >>"$run/$service.log" 2>&1
             set -- "$assets/bin/dropbear" -F -E -j -k -p "$host:$number" -r "$key"
             password_login_available || set -- "$@" -s
-            if [ "$service" = sftp ]; then
-                set -- "$@" -c "$assets/bin/sftp-server -d $media"
-            fi
             ;;
-        ftp) set -- "$bb" tcpsvd -c 12 "$host" "$number" "$bb" ftpd -w -t 120 "$media" ;;
+        ftp) set -- "$bb" tcpsvd -c 20 "$host" "$number" "$bb" ftpd -w -A -t 300 -T 3600 "$media" ;;
         samba)
             smb_config "$host"
             export TMPDIR="$run/samba"
@@ -230,6 +229,21 @@ stop() {
     rm -f "$run/$service.pid"
 }
 
+start() {
+    preflight || return "$?"
+    case $service in
+        adb) ;;
+        sftp)
+            stop
+            service=ssh
+            launch || return "$?"
+            set_enabled ssh 1
+            service=sftp ;;
+        *) launch || return "$?" ;;
+    esac
+    set_enabled "$service" 1
+}
+
 case $action in
     status) ;;
     *)
@@ -242,23 +256,22 @@ case $action in
         exit 0 ;;
     start-enabled)
         for service in ssh ftp sftp samba; do
-            if enabled "$service" && preflight; then launch || :; fi
+            if enabled "$service"; then start || :; fi
         done
         exit 0 ;;
 esac
 case $service in ssh|ftp|sftp|samba|adb) ;; *) exit 2 ;; esac
 case $action in
     status) status ;;
-    start)
-        preflight
-        [ "$service" = adb ] || launch
-        set_enabled "$service" 1 ;;
+    start) start ;;
     stop)
         [ "$service" = adb ] || stop
+        if [ "$service" = ssh ]; then
+            service=sftp
+            stop
+            set_enabled sftp 0
+            service=ssh
+        fi
         set_enabled "$service" 0 ;;
-    password)
-        [ "$service" = samba ] || exit 2
-        set_samba_password
-        rm -f "$config/samba-client-password" ;;
     *) exit 2 ;;
 esac

@@ -6,10 +6,9 @@
 
 | サービス | 接続方法 |
 | --- | --- |
-| SFTP | SSH併用時はTCP 22、SFTP単独なら2222。ユーザーは `root`。 |
-| SSH | TCP 22、ユーザーは `root`。 |
-| FTP | TCP 21、ユーザーは `root`。 |
-| Samba | 共有名は `SDCARD`、ユーザーは `root`。生成されたパスワードはNW Serviceの **Samba Password** に表示されます。 |
+| SSH / SFTP | TCP 22。初期ログインは `root` / `plumos`。SFTPを有効にするとSSHも起動します。 |
+| FTP | TCP 21。匿名で利用者領域に接続します。 |
+| Samba | 共有名は `SDCARD`。初期ログインは `plumos` / `plumos`。 |
 | USB ADB | データ通信用のUSBケーブルで接続し、パソコンから `adb devices` を実行します。 |
 
-SSH・SFTP・FTPの初期パスワードは `plumos` です。ネットワークサービスは信頼できるネットワークで使ってください。FTPとSFTPで接続すると、SDカードの利用者領域を開きます。
+FTP・SFTP・SambaはSDカードの利用者領域を開きます。SSHを停止するとSFTPも停止します。ネットワークサービスは信頼できるネットワークで使ってください。

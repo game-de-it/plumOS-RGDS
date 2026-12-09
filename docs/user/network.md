@@ -6,10 +6,9 @@ Connect from **START → Network Settings**, then open **NW Service** to enable 
 
 | Service | Connection |
 | --- | --- |
-| SFTP | TCP 22 with SSH active, or 2222 with SFTP alone. Connect as `root`. |
-| SSH | TCP 22, user `root`. |
-| FTP | TCP 21, user `root`. |
-| Samba | Share `SDCARD`, user `root`. View the generated password in **Samba Password** in NW Service. |
+| SSH / SFTP | TCP 22. The factory login is `root` / `plumos`. Enabling SFTP also starts SSH. |
+| FTP | TCP 21. Connect anonymously to the user data area. |
+| Samba | Share `SDCARD`. The factory login is `plumos` / `plumos`. |
 | USB ADB | Connect the USB data cable and run `adb devices` on the computer. |
 
-On a fresh install the SSH, SFTP and FTP password is `plumos`. Enable network services only on a trusted network. FTP and SFTP open in the SD card's user data area.
+FTP, SFTP and Samba open in the SD card's user data area. Stopping SSH also stops SFTP. Enable network services only on a trusted network.

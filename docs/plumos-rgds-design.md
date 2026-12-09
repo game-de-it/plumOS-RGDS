@@ -166,7 +166,7 @@ plumOSの復旧手段は、plumOSの検証済みイメージを予備SDに書き
 
 音量の1段階をRK817 DACのALSA知覚音量5%に割り当てる。Brightnessは上下2つのバックライトを同じ段階で設定する。Lumination、Contrast、Color Temp、Saturationは各DSIコネクターのDRMプロパティへ反映する。Lid SuspendはRGDSカーネルのホールセンサーで開状態から閉状態への遷移を検出して、Linuxのサスペンドを要求する。
 
-Wi-Fiは公式IMGのカーネルと同じABIのRTL8821CSモジュールを読み込み、plumOS側で用意したwpa_supplicantとDHCPで接続する。SSH、SFTP、FTPはNW Serviceで有効化する。初期ログインは他のplumOSと同じユーザー名 `root`、パスワード `plumos`。SSHはTCP 22を使う。SFTPはSSHとSFTPの両方が有効ならTCP 22で利用でき、SFTP単独の場合もTCP 2222で接続できる。SDの `Network/authorized_keys` に公開鍵を置いた場合は、有効化時に取り込む。FTPはTCP 21でplumOSのパスワード認証を使う。FTPとSFTPでは接続直後にSDカードのユーザー領域を開き、`Roms/saturn` などにファイルを転送できる。Sambaは初回有効化時に個別のパスワードを生成し、接続ユーザーは `root`、共有名は `SDCARD` とする。パスワードはNW ServiceのSamba PasswordをAで開いて確認する。USB ADBの設定は起動時に読み込む。
+Wi-Fiは公式IMGのカーネルと同じABIのRTL8821CSモジュールを読み込み、plumOS側のwpa_supplicantとDHCPで接続する。NW Serviceの接続仕様はplumOS-RK3566に合わせる。SSH・SFTPの初期ログインは `root` / `plumos`、TCP 22。SFTPを開始するとSSHも有効になり、SSHを停止するとSFTPも停止する。SDの `Network/authorized_keys` に公開鍵を置いた場合は有効化時に取り込む。FTPはTCP 21の匿名接続。Sambaは共有名 `SDCARD` と初期ログイン `plumos` / `plumos` を使う。FTP・SFTP・SambaではSDの利用者領域を開く。USB ADBの設定は起動時に読み込む。
 
 ### 下画面のコントロールパネル
 

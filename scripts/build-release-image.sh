@@ -40,6 +40,8 @@ loop=
 cp -a /project/rootfs/. "$work/root/"
 chmod 0600 "$work/root/etc/shadow"
 ln -sfn /storage/plumos-rgds/frontend/bin/plumos-sftp-server "$work/root/usr/lib/sftp-server"
+install -d "$work/root/usr/libexec"
+ln -sfn /storage/plumos-rgds/frontend/share/rgds-network/libexec/samba "$work/root/usr/libexec/samba"
 sed -i "s/^VERSION_ID=.*/VERSION_ID=$version/" "$work/root/etc/os-release"
 payload=$work/root/usr/lib/plumos-rgds
 printf '%s\n' "$version" > "$payload/frontend/VERSION"
@@ -47,6 +49,8 @@ cc -O2 -Wall -Wextra -Werror /project/scripts/clear-lower-logo.c $(pkg-config --
     -o "$payload/clear-lower-logo"
 test "$(unsquashfs -cat /release-runtime.squashfs RUNTIME_ABI)" = rgds-plumos-v1
 unsquashfs -no-progress -processors 4 -d "$work/runtime" /release-runtime.squashfs
+test -x "$work/runtime/share/rgds-network/libexec/samba/samba-dcerpcd"
+test -x "$work/runtime/share/rgds-network/libexec/samba/rpcd_classic"
 python3 /project/scripts/install-mame2010.py "$work/runtime" /mame2010
 python3 /project/scripts/menu/patch-update-help.py "$work/runtime"
 install -m 755 /project/scripts/menu/runtime/plumos-system-update "$work/runtime/bin/plumos-system-update"
