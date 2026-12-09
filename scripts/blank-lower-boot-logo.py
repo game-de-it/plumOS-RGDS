@@ -8,6 +8,7 @@ import sys
 
 
 STOCK_SHA256 = "df044c8bd664e40ad00f846cc547e681ca4cc3f25734bd97be3e47c216e75e92"
+BLANK_SHA256 = "d4bab7b83cd2a4986b15b10823b49f6a7963049e801dad75754616fb00714b40"
 SECTOR = 512
 
 
@@ -88,10 +89,20 @@ def blank_logo(original):
     patched = bytearray(original)
     patched[resource_range] = contents
     patched[sha256_range] = hashlib.sha256(contents).digest()
+    verify_blank_logo(patched)
     return patched
 
 
+def verify_blank_logo(data):
+    if hashlib.sha256(data).hexdigest() != BLANK_SHA256:
+        raise ValueError("boot partition does not match the verified blank-logo RGDS boot partition")
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--verify":
+        verify_blank_logo(Path(sys.argv[2]).read_bytes())
+        print("Verified the RGDS boot partition with the lower-screen logo blanked.")
+        sys.exit(0)
     src, dest = map(Path, sys.argv[1:])
     result = blank_logo(src.read_bytes())
     with dest.open("xb") as file:
