@@ -18,6 +18,7 @@ plumOS-RGDS is SD-boot Linux firmware for the **Anbernic RG DS**. It brings the 
 
 | Documentation | English | 日本語 |
 | --- | --- | --- |
+| Documentation index | [All guides](docs/README.md) | [ドキュメント目次](docs/README.ja.md) |
 | User guide | [Install, play, and update](docs/user/README.md) | [インストール・遊び方・更新](docs/user/README.ja.md) |
 | Developer guide | [Architecture, build, and release testing](docs/developer/README.md) | [構成・ビルド・リリース試験](docs/developer/README.ja.md) |
 

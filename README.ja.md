@@ -18,6 +18,7 @@ plumOS-RGDSは、**Anbernic RG DS**向けのSD起動Linuxファームウェア�
 
 | ドキュメント | 日本語 | English |
 | --- | --- | --- |
+| ドキュメント目次 | [すべてのガイド](docs/README.ja.md) | [All guides](docs/README.md) |
 | 利用者向け | [インストール・遊び方・更新](docs/user/README.ja.md) | [Install, play, and update](docs/user/README.md) |
 | 開発者向け | [構成・ビルド・リリース試験](docs/developer/README.ja.md) | [Architecture, build, and release testing](docs/developer/README.md) |
 
