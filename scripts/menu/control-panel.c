@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/mount.h>
@@ -451,20 +452,50 @@ static void sample_usage(struct panel *p)
     }
 }
 
-static void read_levels(struct panel *p)
+static bool read_levels(struct panel *p)
 {
     FILE *file = fopen(p->levels, "re");
     if (!file)
         file = fopen(p->saved_levels, "re");
     int upper, lower;
+    bool changed = false;
     if (file) {
         if (fscanf(file, "%d %d", &upper, &lower) == 2 &&
             upper >= 1 && upper <= 20 && lower >= 1 && lower <= 20) {
+            changed = p->upper != upper || p->lower != lower;
             p->upper = upper;
             p->lower = lower;
         }
         fclose(file);
     }
+    return changed;
+}
+
+static int watch_levels(const char *directory)
+{
+    /* The display helper replaces levels with rename(2), so watch its directory. */
+    (void)mkdir(directory, 0755);
+    int fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+    if (fd >= 0 && inotify_add_watch(fd, directory, IN_MOVED_TO) < 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+static bool levels_replaced(int fd)
+{
+    _Alignas(struct inotify_event) char buffer[4096];
+    ssize_t length = read(fd, buffer, sizeof(buffer));
+    bool replaced = false;
+    for (ssize_t offset = 0; offset < length;) {
+        const struct inotify_event *ev = (const void *)(buffer + offset);
+        if ((ev->mask & IN_Q_OVERFLOW) ||
+            ((ev->mask & IN_MOVED_TO) && ev->len && strcmp(ev->name, "levels") == 0))
+            replaced = true;
+        offset += sizeof(*ev) + ev->len;
+    }
+    return replaced;
 }
 
 static const int row_top[2] = {230, 330};
@@ -752,10 +783,11 @@ int main(int argc, char **argv)
         return 2;
     struct panel p = { .layer.front = -1, .primary_slot = -1,
                        .upper = 1, .lower = 1, .usage = {-1,-1,-1} };
-    char font_path[PATH_MAX], off[PATH_MAX];
+    char font_path[PATH_MAX], display_dir[PATH_MAX], off[PATH_MAX];
     if (snprintf(font_path, sizeof(font_path), "%s/fonts/default.otf", root) >= (int)sizeof(font_path) ||
         snprintf(p.display, sizeof(p.display), "%s/bin/plumos-display-control", root) >= (int)sizeof(p.display) ||
-        snprintf(p.levels, sizeof(p.levels), "%s/display/levels", run) >= (int)sizeof(p.levels) ||
+        snprintf(display_dir, sizeof(display_dir), "%s/display", run) >= (int)sizeof(display_dir) ||
+        snprintf(p.levels, sizeof(p.levels), "%s/levels", display_dir) >= (int)sizeof(p.levels) ||
         snprintf(p.saved_levels, sizeof(p.saved_levels), "%s/config/system/rgds-brightness", root) >= (int)sizeof(p.saved_levels) ||
         snprintf(p.state, sizeof(p.state), "%s/control-panel.status", run) >= (int)sizeof(p.state) ||
         snprintf(off, sizeof(off), "%s/display/lower-off", run) >= (int)sizeof(off))
@@ -794,7 +826,11 @@ int main(int argc, char **argv)
     if (sigfd < 0)
         return 1;
     update_state(&p);
-    struct pollfd fds[] = {{ p.button, POLLIN, 0 }, { p.touch, 0, 0 }, { sigfd, POLLIN, 0 }};
+    int levels_fd = watch_levels(display_dir);
+    struct pollfd fds[] = {
+        { p.button, POLLIN, 0 }, { p.touch, 0, 0 }, { sigfd, POLLIN, 0 },
+        { levels_fd, POLLIN, 0 },
+    };
     long long down_at = 0, next_sample = 0, next_paint = 0;
     bool long_sent = false, stop = false;
     while (!stop) {
@@ -808,8 +844,11 @@ int main(int argc, char **argv)
                 timeout = hold;
         }
         fds[1].events = p.touch_grabbed && p.requested ? POLLIN : 0;
-        if (poll(fds, 3, timeout) < 0 && errno != EINTR)
+        if (poll(fds, sizeof(fds) / sizeof(fds[0]), timeout) < 0) {
+            if (errno == EINTR)
+                continue;
             break;
+        }
         if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL))
             break;
         struct signalfd_siginfo sig;
@@ -844,6 +883,9 @@ int main(int argc, char **argv)
         }
         if ((fds[1].revents & POLLIN) && read_touch(&p))
             next_paint = 0;
+        if ((fds[3].revents & POLLIN) && levels_replaced(levels_fd) &&
+            p.requested && read_levels(&p))
+            next_paint = 0;
         if (p.requested && until >= next_paint) {
             if (until >= next_sample) {
                 sample_usage(&p);
@@ -858,6 +900,8 @@ int main(int argc, char **argv)
     }
     release_overlay(&p.layer);
     grab_touch(&p, false);
+    if (levels_fd >= 0)
+        close(levels_fd);
     close(sigfd);
     close(p.button);
     close(p.touch);
