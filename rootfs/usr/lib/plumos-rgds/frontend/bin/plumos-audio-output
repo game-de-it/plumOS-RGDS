@@ -12,7 +12,24 @@ pcm.plumos_output {
     type plug
     slave.pcm "hw:0,0"
 }
+# Pyxel and application mixers can open audio independently in the same game.
+pcm.plumos_pyxel_mix {
+    type dmix
+    ipc_key 16978
+    slave {
+        pcm "hw:0,0"
+        format S16_LE
+        rate 44100
+        channels 2
+    }
+}
+pcm.plumos_pyxel {
+    type plug
+    slave.pcm "plumos_pyxel_mix"
+}
 pcm.!default "plumos_output"
 ALSA
 mv -f "$config" "$audio/asound.conf"
 ln -sfn asound.conf "$audio/asound-armhf.conf"
+printf '%s\n' 'backend=alsa-rk817' 'device=plumos_output' >"$audio/output.status.next.$$"
+mv -f "$audio/output.status.next.$$" "$audio/output.status"

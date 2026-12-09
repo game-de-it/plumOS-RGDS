@@ -43,3 +43,9 @@ RGDSへの移植でSambaに独自の初期パスワードと表示行が追加�
 - PSPの既定とAppsのPPSSPPを `SA: PPSSPP-MALISX2` に統一した。OpenGL ESはFEのコア選択に残した。コア上書きのない一時領域を使い、実機のコア選択でMaliSX2が `plumOS default` として解決されることを確認した。
 - 署名付きランタイムの適用後に実機を再起動し、FEに新しい既定値が出ること、Appsから開いたPPSSPPがMaliSX2をロードすることを確認した。適用前後でROM・BIOS・セーブのファイル一覧とサイズ、およびコアの個別設定のSHA-256が一致した。再生成したv0.1.0 IMGでも新しい既定値と出荷データを検査した。
 - RK3566から既定の起動経路が異なる既存システムは、DS、Atari 5200、Pyxel。DSは依頼済みのDSperate · MaliSX2。Atari 5200はAtari800とA5200の実機比較後に設定した。Pyxelは起動プロファイルの機種名の置換。CPUガバナーは別の設定で、98システム一律の `schedutil` を採用したときの理由や全タイトルの比較結果は記録に残っていない。
+
+## Pyxelの音声互換性
+
+『LastEmulator』の無音時、Pyxelが開こうとしたALSAの `plumos_pyxel` は未定義で、ゲームの `pygame.mixer` は共有ライブラリ不足で読み込めなかった。Pyxel向けに同時再生可能なALSA経路を設け、`libgthread-2.0.so.0` と `librt.so.1` をPyxelのライブラリディレクトリに収録した。Portable版が使う `LastEmulator_assets/` を含め、ゲームのファイルは書き換えていない。
+
+署名付きランタイムを実機に適用し、再起動後にFEから『LastEmulator』を起動した。`pygame.mixer` のロード、外部アセットの `BGM_00.mp3` を開いたこと、ALSAの `RUNNING` と再生位置の進行を確認した。再生成したv0.1.0 IMGでも音声設定と両ライブラリの収録を照合した。

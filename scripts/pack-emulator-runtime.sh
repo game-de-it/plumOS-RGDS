@@ -91,6 +91,7 @@ done
 
 network=/out/inputs/rgds-menu-network
 python3 "$project/scripts/menu/restore-start.py" "$reference" "$target" "$network"
+bash "$project/scripts/menu/install-pyxel-audio.sh" "$target"
 python3 "$project/scripts/apply-core-defaults.py" "$target"
 python3 "$project/scripts/menu/patch-hardware-keys.py" \
     /reference-services/plumos_bubble_volume_keys.c "$work/hardware-keys.c"

@@ -69,16 +69,6 @@ for item in (source / "runtime").iterdir():
     shutil.copy2(item, helpers / item.name)
     (helpers / item.name).chmod(0o755)
 
-audio = helpers / "plumos-audio-output"
-audio_text = audio.read_text()
-audio_anchor = 'ln -sfn asound.conf "$audio/asound-armhf.conf"'
-if audio_text.count(audio_anchor) != 1:
-    raise ValueError("RGDS ALSA config no longer matches the PortMaster launcher")
-audio.write_text(audio_text.replace(audio_anchor, audio_anchor + """
-printf '%s\\n' 'backend=alsa-rk817' 'device=plumos_output' >"$audio/output.status.next.$$"
-mv -f "$audio/output.status.next.$$" "$audio/output.status"
-"""))
-
 shutil.copytree(network, target / "share/rgds-network", dirs_exist_ok=True)
 for name, reference_path in {
     "share/rgds-network/bin/busybox": "network-services/bin/busybox",
