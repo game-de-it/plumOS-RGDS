@@ -1,6 +1,8 @@
 # RGDSでNintendo 3DSを遊ぶ
 
-FEのNintendo 3DSに設定されている既定のコアは **Pocket Native** です。`test41` から、SDカードにゲームごとのフォルダを作り、元のROMと変換済みコードを一緒に置けます。
+[English](user/3ds.md) · [利用者向けガイド](user/README.ja.md)
+
+FEのNintendo 3DSに設定されている既定のコアは **Pocket Native** です。SDカードにゲームごとのフォルダを作り、元のROMと変換済みコードを一緒に置けます。
 
 ## ゲームを起動する
 
@@ -16,7 +18,7 @@ FEのNintendo 3DSに設定されている既定のコアは **Pocket Native** �
 
 3. FEで **Nintendo 3DS → ゲーム名のフォルダ** を開き、一覧に表示されたROMを選んで **A** を押します。`SA: POCKET-NATIVE` は同じフォルダの `title.so` を読み込みます。
 
-SDに `title.so` がなく、ランタイムに対応する変換済みコードが入っている場合は、そのコードを使います。両方にコードがないROMは単体版Azaharで起動します。
+配布IMGでは、ROMと同じフォルダに置いた `title.so` をPocket Nativeで使います。対応する `title.so` がない通常のROMは単体版Azaharで起動します。コア選択でAzaharを指定した場合も、一覧からROMを選んで起動します。
 
 ## 既定のコアを確認する
 
@@ -40,7 +42,7 @@ FEのトップ画面で **Nintendo 3DS** にカーソルを合わせ、**SELECT*
 
 初めて通るコースや初めて表示する効果でシェーダーが作られると、一時的に画面や音が引っかかることがあります。生成済みのキャッシュは `PLUMOS/Saves/pocket-native/cache-g29p1/` に保存され、終了後や本体の再起動後にも使われます。
 
-`test42` から、別端末で同じゲームをプレイして作成した `shaders.txt` と `shaders.txt.vertex/` を、ROMと同じフォルダに置けます。
+別端末で同じゲームをプレイして作成した `shaders.txt` と `shaders.txt.vertex/` を、ROMと同じフォルダに置けます。
 
 ```text
 PLUMOS/Roms/3ds/ゲーム名/
@@ -52,3 +54,5 @@ PLUMOS/Roms/3ds/ゲーム名/
 ```
 
 Pocket Nativeでゲームを起動すると、同じ形式のシェーダー記録を `Saves/pocket-native/<タイトルID>/` の既存の記録に追加し、RGDSのドライバーで起動時に準備します。生成した `.bin` は `Saves/pocket-native/cache-g29p1/` に保存します。`Roms` と `Saves` はどちらもSDカードの `PLUMOS` パーティションを使用します。
+
+変換ツールが `vertex/vertex.txt` と関連データを生成した場合は、`vertex/` フォルダもROMと同じ場所に置けます。Pocket Nativeはこのデータを使って頂点シェーダーを事前準備します。

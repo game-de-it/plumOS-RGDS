@@ -59,7 +59,7 @@ DTBでは両方のDSI出力が有効で、パネル記述は各640×480。Goodix
 ### 表示・入力・音声の引き渡し
 
 - 公式カーネルは `CONFIG_FB` が無効。シリーズ共通のロゴと全画面のセットアップ素材を使い、DRM/KMSのコネクタとモードに合わせて描画する。FEは上画面から立ち上げる案とし、下画面は黒表示とする。物理パネルとコネクタの対応を確定してから既定値を固定する。
-- 公式の表示設定では、下LCDの起動画面にU-BootとLinuxカーネルが `logo_kernel.bmp` を使う。plumOSのPID 1はDRMデバイスが使えるようになった時点で、下LCDのDSI-2に残る公式ロゴの画素を黒に更新してから、上LCDにplumOSの起動画面を描く。
+- 公式の表示設定では、下LCDの起動画面にU-BootとLinuxカーネルが `logo_kernel.bmp` を使う。IMG生成時に `boot` FIT内のこのBMPを黒で塗りつぶし、リソースのSHA-1とFITのSHA-256を更新する。上LCD用の `logo.bmp` は元の画素を使う。plumOSのPID 1はDRMの初期化後に下LCDを黒に更新し、上LCDにplumOSの起動画面を描く。
 - 直接KMSで動くFEとエミュレータは、ロゴ → FE → ゲーム → FE の順にDRMの所有権を渡す。Waylandが必要と分かった場合は、plumOS側でビルドしたコンポジタを使い、FEがDRMを解放してから起動し、終了後にFEへ返す。上下一画面ずつの表示、二画面、タッチ座標・回転、スリープ復帰を個別に検証する。
 - ゲームパッド、音量キー、画面ごとのバックライト、内蔵スピーカー・ヘッドホン、充電・サスペンドの設定をRGDSの機種プロファイルで管理する。公式p6の3本の無線関連モジュールは `vermagic=6.1.141 SMP mod_unload aarch64` を確認した。
 - `test44` では、FEと並行して動く音量キーのサービスが、RGDSのゲームパッドから `KEY_VOLUMEUP` と `KEY_VOLUMEDOWN` を受け取る。FEとゲームで共通のRK817 ALSA DACを20段階で調整し、変更した音量をシステム設定に保存する。
@@ -82,11 +82,21 @@ DraSticのARMHFプロセスでは、エミュレートされたRAM用の固定�
 
 test7のNintendo DSでは、DraStic 64ビット版とDSperateを既存のコア選択へ登録する。DraSticはSuperDrasticを使い、DSネイティブ解像度のフレームをDRM/KMSで各LCDへ送る。DSperateはKMSの二画面を開き、Goodixタッチを下LCDへ割り当てる。両方とも既存のALSA出力とCPUガバナーの設定を引き継ぎ、SELECT＋STARTでFEへ戻る。設定、バッテリーセーブ、ステートはエミュレーター別にRuntimeへ保存する。 [SuperDrasticのソース](https://github.com/JorreFog/SuperDrastic/tree/930c4c5bb3e904557cd8cc42a01a4e27834f5ba1) · [DSperateのソース](https://github.com/beebono/DSperate/tree/47057892061017ea46c0d82c4c75cfd77b3e5ca9)
 
-test8の `SA: DSPERATE-MALISX2` は、PPSSPPと共通のVulkanローダーとMaliSX2 ICDを使用し、DSの3Dをネイティブ解像度で描画する。上下LCDの出力経路、下画面へのタッチ、ALSA、設定とセーブはDSperateのCPU描画プロファイルと共通。各LCDへの出力はKMSが担う。
+test8で追加した `SA: DSPERATE-MALISX2` は、PPSSPPと共通のVulkanローダーとMaliSX2 ICDを使用し、DSの3Dをネイティブ解像度で描画する。上下LCDの出力経路、下画面へのタッチ、ALSA、設定とセーブはDSperateのCPU描画プロファイルと共通。各LCDへの出力はKMSが担う。test54から、このプロファイルをDSのplumOS既定とする。
+
+### PlayStation 2のゲームパッチ
+
+v0.1.0の配布候補IMGには、ARMSX2の `patches.zip` を `emulators.squashfs` 内の `emulator/standalone/armsx2/resources/patches.zip` に同梱した。採用したのは、ARMSX2のコミット `c727c2d13c973a8144cf5abfb553b060d0c90d01` に収録されたAndroid版のアーカイブ。ZIPは2,180,232バイトで、4,437件の `.pnach` を含む。配布候補IMGから取り出したZIPのSHA-256は `b8ab00d2d68376cc15b792d5776a150c678a2c0ea8fd896ed20492aecc6643db`。[採用元のアーカイブ](https://github.com/ARMSX2/ARMSX2/blob/c727c2d13c973a8144cf5abfb553b060d0c90d01/platforms/android/app/src/main/assets/resources/patches.zip)
+
+ARMSX2本体にはGPL-3.0のライセンス文がある。ゲームパッチの配布元である `PCSX2/pcsx2_patches` は、PCSX2のビルドに収録するパッチを管理し、個々のパッチの問い合わせ先として原作者を案内している。2026年12月9日の確認時点で、同リポジトリ、ARMSX2のLinuxビルドが参照するフォーク、採用するZIP内に、第三者のIMGへの再配布を明示的に許可する共通ライセンスは見つかっていない。公開時の権利確認と、必要な許諾や著作者表示への対応はリリース担当者が行う。[ARMSX2のGPL-3.0ライセンス文](https://github.com/ARMSX2/ARMSX2/blob/c727c2d13c973a8144cf5abfb553b060d0c90d01/COPYING.GPLv3) · [PCSX2のパッチ集](https://github.com/PCSX2/pcsx2_patches/blob/main/README.md) · [ARMSX2のLinuxビルド手順](https://github.com/ARMSX2/ARMSX2/blob/c727c2d13c973a8144cf5abfb553b060d0c90d01/.github/workflows/linux_build_qt.yml) · [Linuxビルドの参照先](https://github.com/isztldav/pcsx2_patches)
+
+test62の検証用ルートファイルシステムを再梱包し、既存の864 MiBの領域に収まることと、取り出したZIPが取得元のファイルと一致することを確認した。実機ではZIPを一時配置すると読み込み警告が消え、既存のキャッシュを使った『コラムス』（SLPM-62425）が約20秒でメモリーカード確認画面まで進んだ。
 
 ### Nintendo 3DS
 
-FEのNintendo 3DSは同じSDの `Roms/3ds` と `Roms/n3ds` をスキャンする。`test40` から既定はPocket NativeのOpenGL ES版とする。ROMのサイズと先頭64 KiBのSHA-256が収録済みのAArch64変換コードに対応する場合はPocket Nativeを起動し、それ以外は単体版Azaharに渡す。収録対象は日本版『マリオカート7』の確認済みカートリッジ版。Pocket Nativeは内部解像度1倍で上下の物理LCDへ60 Hzで出力し、シェーダーキャッシュはSDに保持する。 [Nintendo 3DSの遊び方](3ds-play.ja.md)
+FEのNintendo 3DSは同じSDの `Roms/3ds` と `Roms/n3ds` をスキャンする。既定はPocket NativeのOpenGL ES版。公開用IMGと更新パッケージでは、利用者がROMと同じ場所に用意するAArch64変換コード `title.so` を使う。対応するファイルがなければ単体版Azaharに渡す。Pocket Nativeは内部解像度1倍で上下の物理LCDへ60 Hzで出力し、シェーダーキャッシュはSDに保持する。[Nintendo 3DSの遊び方](3ds-play.ja.md)
+
+開発用の `test40` では、日本版『マリオカート7』の変換済みコードとタイトル別データを同梱し、ROMのサイズと先頭64 KiBのSHA-256で照合した。公開用ランタイムの組み立てでは、この試験プロファイルとROM照合表を除去する。共通の置換フォントとMii素材はAzaharの `externals/open_source_archives` に由来する。
 
 `test41` では、ゲームごとのサブフォルダに置かれた `.cci` または `.3ds` を選ぶと、同じフォルダ内のAArch64版 `title.so` を優先して読み込む。セーブ先にはカートリッジヘッダーのタイトルIDを使用する。
 
@@ -156,7 +166,13 @@ plumOSの復旧手段は、plumOSの検証済みイメージを予備SDに書き
 
 音量の1段階をRK817 DACのALSA知覚音量5%に割り当てる。Brightnessは上下2つのバックライトを同じ段階で設定する。Lumination、Contrast、Color Temp、Saturationは各DSIコネクターのDRMプロパティへ反映する。Lid SuspendはRGDSカーネルのホールセンサーで開状態から閉状態への遷移を検出して、Linuxのサスペンドを要求する。
 
-Wi-Fiは公式IMGのカーネルと同じABIのRTL8821CSモジュールを読み込み、plumOS側で用意したwpa_supplicantとDHCPで接続する。SSHとSFTPはNW Serviceで有効化する。初期ログインは他のplumOSと同じユーザー名 `root`、パスワード `plumos`。SSHはTCP 22を使う。SFTPはSSHとSFTPの両方が有効ならTCP 22で利用でき、SFTP単独の場合もTCP 2222で接続できる。SFTP接続直後はSDカードのユーザー領域を開く。SDの `Network/authorized_keys` に公開鍵を置いた場合は、有効化時に取り込む。FTPは読み取り専用。Sambaは初回有効化時に個別のパスワードを生成し、接続ユーザーは `root`、共有名は `SDCARD` とする。パスワードはNW ServiceのSamba PasswordをAで開いて確認する。USB ADBの設定は起動時に読み込む。
+Wi-Fiは公式IMGのカーネルと同じABIのRTL8821CSモジュールを読み込み、plumOS側で用意したwpa_supplicantとDHCPで接続する。SSH、SFTP、FTPはNW Serviceで有効化する。初期ログインは他のplumOSと同じユーザー名 `root`、パスワード `plumos`。SSHはTCP 22を使う。SFTPはSSHとSFTPの両方が有効ならTCP 22で利用でき、SFTP単独の場合もTCP 2222で接続できる。SDの `Network/authorized_keys` に公開鍵を置いた場合は、有効化時に取り込む。FTPはTCP 21でplumOSのパスワード認証を使う。FTPとSFTPでは接続直後にSDカードのユーザー領域を開き、`Roms/saturn` などにファイルを転送できる。Sambaは初回有効化時に個別のパスワードを生成し、接続ユーザーは `root`、共有名は `SDCARD` とする。パスワードはNW ServiceのSamba PasswordをAで開いて確認する。USB ADBの設定は起動時に読み込む。
+
+### 下画面のコントロールパネル
+
+Rマーク右のコントロールボタンを短く押すと、下画面のパネルを開閉する。CPU・GPU・メモリ使用率は表示中に2秒ごとに更新する。上下それぞれの輝度は、対応するバーの好きな位置をタップして設定する。両方の輝度は再起動後も復元する。約0.75秒長押しすると下画面のバックライトを消灯する。消灯中に同じボタンを押すと下画面が点灯し、OSの再起動時にも点灯する。
+
+パネルは下画面（DSI-2）の空きDRMプレーンを使う。RetroArchのmelonDSは起動時に下画面の起動フレームを解放し、オーバーレイプレーンでゲームを表示する。パネルには空いたプライマリプレーンを使い、閉じると元の重なり順に戻す。ゲームの描画を停止せず、パネル表示中の下画面タッチはパネルの操作に使う。消灯時もゲームが描画を続けられるよう、DSI-2の表示タイミングは維持する。消灯状態は起動ごとに初期化し、輝度の値だけを保存する。
 
 Storage CheckはFAT32を一時的に読み取り専用で再マウントして検査し、元のマウント状態へ戻す。Factory Resetはエミュレーター設定のバックアップをRuntime ext4へ作成し、収録した既定設定を書き戻す。セーブ、ステート、BIOS、ROMはそれぞれの利用場所に残る。
 
