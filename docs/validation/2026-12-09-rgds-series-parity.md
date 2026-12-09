@@ -49,3 +49,5 @@ RGDSへの移植でSambaに独自の初期パスワードと表示行が追加�
 『LastEmulator』の無音時、Pyxelが開こうとしたALSAの `plumos_pyxel` は未定義で、ゲームの `pygame.mixer` は共有ライブラリ不足で読み込めなかった。Pyxel向けに同時再生可能なALSA経路を設け、`libgthread-2.0.so.0` と `librt.so.1` をPyxelのライブラリディレクトリに収録した。Portable版が使う `LastEmulator_assets/` を含め、ゲームのファイルは書き換えていない。
 
 署名付きランタイムを実機に適用し、再起動後にFEから『LastEmulator』を起動した。`pygame.mixer` のロード、外部アセットの `BGM_00.mp3` を開いたこと、ALSAの `RUNNING` と再生位置の進行を確認した。再生成したv0.1.0 IMGでも音声設定と両ライブラリの収録を照合した。
+
+音声修正はFEから起動する各 `.pyxapp` が使う共通のPyxelランチャーとランタイムに適用される。RG DS実機で『Dungeon Antiqua』『Dungeon Antiqua 2』『Finardry』をFEから起動し、BGMのループ再生時と操作時にALSAへ送られたPCMを確認した。各タイトルでBGMだけを抑えた再試験でも、ボタン操作前の無音と、操作後の効果音の波形を確認した。試験用の音声記録と設定を通常経路から外し、SD上のPyxelのROM・セーブのSHA-256が試験前後で一致することを確認した。
