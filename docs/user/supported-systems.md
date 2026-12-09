@@ -83,6 +83,18 @@ Select an alternate N64 profile if a game needs a different graphics backend. Ke
 | CPS2 | `Roms/CPS2/`<br>`Roms/ARCADE/`<br>`Roms/cps2/` | `.zip`, `.7z` | RA `fbneo` | RA `fbalpha2012`, `fbalpha2012_cps2` |
 | CPS3 | `Roms/CPS3/`<br>`Roms/ARCADE/`<br>`Roms/cps3/` | `.zip`, `.7z` | RA `fbneo` | RA `fbalpha2012`, `fbalpha2012_cps3` |
 
+### MAME 2010
+
+Builds containing MAME 2010 add a separate **MAME 2010** tile to the frontend. All of the folders below are on the same `PLUMOS` volume.
+
+| ROM location | Frontend entry | What launches |
+| --- | --- | --- |
+| `Roms/mame2010/` | **MAME 2010** | MAME 2010 is selected by default. This entry scans this folder for ZIPs. |
+| `Roms/MAME2003PLUS/` | **MAME 2003+** | MAME 2003+ is selected by default. |
+| `Roms/arcade/` | **Arcade** | Defaults to MAME 2003+. Highlight a compatible ZIP and press **SELECT** to choose **RA: MAME2010**. |
+
+MAME 2010 uses the MAME 0.139 ROM set. Keep ZIP filenames and keep any required parent sets or BIOS ZIPs alongside the games. The same ZIP name can exist in different sets with different contents. [MAME 2010 core documentation](https://docs.libretro.com/library/mame_2010/)
+
 ## Computers
 
 | System | ROM folders | Recognized extensions | Default launcher | Alternatives |

@@ -83,6 +83,18 @@ v0.1.0のIMGに登録されている99システムの一覧です。ゲームは
 | CPS2 | `Roms/CPS2/`<br>`Roms/ARCADE/`<br>`Roms/cps2/` | `.zip`, `.7z` | RA `fbneo` | RA `fbalpha2012`, `fbalpha2012_cps2` |
 | CPS3 | `Roms/CPS3/`<br>`Roms/ARCADE/`<br>`Roms/cps3/` | `.zip`, `.7z` | RA `fbneo` | RA `fbalpha2012`, `fbalpha2012_cps3` |
 
+### MAME 2010
+
+MAME 2010対応ビルドでは、FEのトップに独立した **MAME 2010** の項目が表示されます。以下のフォルダはいずれも同じSDカードの `PLUMOS` にあります。
+
+| ROMの配置先 | FEの項目 | 起動するコア |
+| --- | --- | --- |
+| `Roms/mame2010/` | **MAME 2010** | このフォルダのZIPが一覧に出て、MAME 2010で起動します。 |
+| `Roms/MAME2003PLUS/` | **MAME 2003+** | 既定はMAME 2003+です。 |
+| `Roms/arcade/` | **Arcade** | 既定はMAME 2003+です。対応するZIPにカーソルを合わせて **SELECT** を押すと、**RA: MAME2010** を選べます。 |
+
+MAME 2010にはMAME 0.139のROMセットを使います。ZIPのファイル名は維持し、必要な親セットやBIOS ZIPはゲームと同じフォルダに置きます。ROMセットの版が違うと、同じ名前のZIPでも中身が異なることがあります。[MAME 2010のコア資料](https://docs.libretro.com/library/mame_2010/)
+
 ## コンピューター
 
 | システム | ROMフォルダ | 認識拡張子 | 既定 | 選択可能な他の起動経路 |

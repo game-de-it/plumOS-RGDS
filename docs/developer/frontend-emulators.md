@@ -5,3 +5,7 @@
 - [Runtime packaging](../../scripts/pack-emulator-runtime.sh) installs the catalog and launchers. Keep each profile and executable aligned. [Nintendo DS installer](../../scripts/nds/install-launchers.py) · [Saturn and Atari defaults](../../scripts/apply-core-defaults.py)
 - Test through the FE. Check controllers, the RG menu, SELECT + START, return to FE and ALSA audio. For dual-screen games, check both LCDs, touch and the overlay.
 - [Nintendo 3DS launchers](../../scripts/3ds/) handle Pocket Native title.so lookup and Azahar fallback. For Saturn, [Pirry patches](../../scripts/saturn/) need testing with data and audio tracks together.
+
+### MAME 2010
+
+The [fetch script](../../scripts/fetch-mame2010.sh) verifies the tested Libretro Buildbot AArch64 binary by SHA-256. The binary identifies its source as `9c8fd09`. The [installer](../../scripts/install-mame2010.py) stages the core, its information file, license notice and separate ROM folder entry. Retain the license notice and the corresponding source required by the non-commercial license when redistributing. [Core source and license](https://github.com/libretro/mame2010-libretro/tree/9c8fd0918d20fabcd0d9697a3b7adc92a46b1628)
