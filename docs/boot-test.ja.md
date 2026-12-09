@@ -20,7 +20,7 @@ adb shell 'cat /tmp/plumos-fe-ready; tail -n 45 /storage/plumos-rgds/logs/fronte
 adb shell 'tail -n 45 /run/plumos-rgds/adb.log'
 ```
 
-初回はplumOSのPID 1、PLUMOSの作成、USB ADB、FEからのゲーム起動と終了を確認します。PSPの既定はPPSSPP GLESで、コア選択からPPSSPP Vulkanも起動できます。Nintendo DSの既定は `test54` から `SA: DSPERATE-MALISX2` です。DSの上画面を上LCD、タッチ画面を下LCDに表示します。下LCDのタッチとRGボタンから開くメニューの操作も確認項目に含めます。
+初回はplumOSのPID 1、PLUMOSの作成、USB ADB、FEからのゲーム起動と終了を確認します。PSPの既定は `SA: PPSSPP-MALISX2` で、コア選択からOpenGL ES版も起動できます。Nintendo DSの既定は `test54` から `SA: DSPERATE-MALISX2` です。DSの上画面を上LCD、タッチ画面を下LCDに表示します。下LCDのタッチとRGボタンから開くメニューの操作も確認項目に含めます。
 
 test7ではNintendo DSのゲームにカーソルを合わせてSELECTを押し、コア欄を左右に切り替えると `SA: DRASTIC64` または `SA: DSPERATE` を選べます。Bでゲーム一覧に戻り、Aで起動します。終了はSELECT＋STARTの同時押しです。DraStic 64ビット版では約0.5秒押し続けます。
 

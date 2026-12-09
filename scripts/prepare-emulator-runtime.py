@@ -203,8 +203,7 @@ def catalog(value):
             if kind in ("picoarch","retroarch"):
                 if not (target / "cores" / (component + "_libretro.so")).is_file():
                     raise ValueError(f"Missing {key} core: {profile}")
-        defaults = {"nds": "retroarch:melonds", "psp": "standalone:ppsspp-gles",
-                    "saturn": "retroarch:beetle_saturn"}
+        defaults = {"nds": "retroarch:melonds", "saturn": "retroarch:beetle_saturn"}
         if key == "nds":
             profiles.append("retroarch:melonds")
         if defaults.get(key) in profiles:

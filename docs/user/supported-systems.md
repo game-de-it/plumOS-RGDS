@@ -56,7 +56,7 @@ Select an alternate N64 profile if a game needs a different graphics backend. Ke
 | GBC | `Roms/GBC/`<br>`Roms/GB/`<br>`Roms/gbc/` | `.gbc`, `.zip`, `.7z` | RA `gambatte` | RA `mgba`, `gearboy`, `tgbdual`, `vbam`<br>PICO `gambatte`, `gearboy`, `vbam` |
 | GBA | `Roms/GBA/`<br>`Roms/gba/` | `.gba`, `.zip`, `.7z` | RA `gpsp` | RA `mgba`, `mednafen_gba`, `meteor`, `vba_next`<br>PICO `gpsp`, `mgba` |
 | Game Gear | `Roms/GG/`<br>`Roms/GameGear/`<br>`Roms/MD/`<br>`Roms/gamegear/` | `.gg`, `.zip`, `.7z` | RA `genesis_plus_gx` | RA `picodrive`, `gearsystem`<br>PICO `genesis_plus_gx`, `picodrive`, `gearsystem` |
-| PSP | `Roms/PSP/`<br>`Roms/PPSSPP/`<br>`Roms/psp/` | `.iso`, `.cso`, `.chd`, `.pbp` | SA `ppsspp-gles` | SA `ppsspp` |
+| PSP | `Roms/PSP/`<br>`Roms/PPSSPP/`<br>`Roms/psp/` | `.iso`, `.cso`, `.chd`, `.pbp` | SA `PPSSPP-MALISX2` | SA `PPSSPP-OpenGL ES` |
 | Nintendo DS | `Roms/NDS/`<br>`Roms/nds/` | `.nds` | SA `dsperate-malisx2` | SA `drastic`, `drastic64`, `dsperate`<br>RA `melonds` |
 | Nintendo 3DS | `Roms/3ds/`<br>`Roms/n3ds/` | `.3ds`, `.3dsx`, `.app`, `.axf`, `.bcci`, `.bcxi`, `.cci`, `.cxi`, `.elf`, `.z3dsx`, `.zcci`, `.zcxi` | SA `pocket-native` | RA `azahar_malisx2`<br>SA `azahar` |
 | NGP | `Roms/NGP/`<br>`Roms/ngp/` | `.ngp`, `.zip`, `.7z` | RA `mednafen_ngp` | — |

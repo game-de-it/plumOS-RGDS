@@ -26,8 +26,6 @@ apps["apps"] = [app for app in apps["apps"] if app["id"] != "sd2_repair"]
 for app in apps["apps"]:
     if app.get("device_specific") == "rk3566":
         app["device_specific"] = "rgds"
-    if app["id"] == "ppsspp":
-        app["launch_profile"] = app["launch_profile"].replace("ppsspp --menu", "ppsspp-gles --menu")
 write(config / "apps.json", apps)
 
 scrapers = {row["id"]: row["scraper"] for row in read(ref_config / "systems.json")["systems"]

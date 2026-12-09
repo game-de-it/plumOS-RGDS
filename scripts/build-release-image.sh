@@ -52,6 +52,7 @@ unsquashfs -no-progress -processors 4 -d "$work/runtime" /release-runtime.squash
 test -x "$work/runtime/share/rgds-network/libexec/samba/samba-dcerpcd"
 test -x "$work/runtime/share/rgds-network/libexec/samba/rpcd_classic"
 python3 /project/scripts/install-mame2010.py "$work/runtime" /mame2010
+python3 /project/scripts/apply-core-defaults.py "$work/runtime"
 python3 /project/scripts/menu/patch-update-help.py "$work/runtime"
 install -m 755 /project/scripts/menu/runtime/plumos-system-update "$work/runtime/bin/plumos-system-update"
 if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
