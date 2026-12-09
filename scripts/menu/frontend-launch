@@ -24,6 +24,10 @@ case " $* " in
                 "$package/bin/plumos-volume-keys" --event "$PLUMOS_INPUT_EVENT" --no-power \
                     </dev/null >>"$PLUMOS_RUNTIME_ROOT/volume-keys.log" 2>&1 &
             fi
+            if [ -x "$package/bin/plumos-control-panel" ]; then
+                "$package/bin/plumos-control-panel" </dev/null \
+                    >>"$PLUMOS_RUNTIME_ROOT/control-panel.log" 2>&1 &
+            fi
             "$package/bin/plumos-lid-suspend" </dev/null >>"$PLUMOS_RUNTIME_ROOT/lid-suspend.log" 2>&1 &
             (
                 if grep -Eq '"wifi_enabled"[[:space:]]*:[[:space:]]*(true|1)' "$PLUMOS_ROOT/config/system/settings.json"; then

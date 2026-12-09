@@ -1,6 +1,10 @@
 if [ "$core_id" = melonds ] && [ -x "$PLUMOS_ROOT/bin/retroarch-rgds" ]; then
     retroarch=$PLUMOS_ROOT/bin/retroarch-rgds
     export PLUMOS_RGDS_DS_PANELS=1
+    if [ -x "$PLUMOS_ROOT/bin/plumos-control-panel" ]; then
+        "$PLUMOS_ROOT/bin/plumos-control-panel" --prepare-melonds ||
+            printf '%s\n' 'Could not release the lower LCD startup plane' >&2
+    fi
     for touch_name in /sys/class/input/event*/device/name; do
         [ "$(cat "$touch_name" 2>/dev/null)" = gt9xx-0 ] || continue
         touch_node=${touch_name%/device/name}

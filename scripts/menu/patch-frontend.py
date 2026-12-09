@@ -48,12 +48,29 @@ replace('if (runtime_device_is_rg353m()) {\n      ui->device.volume = rg353m_run
         '      ui->device.volume = rg353m_runtime_volume(ui->device.volume);')
 replace('if (runtime_device_is_rg353m() && strcmp(id, "system_volume") == 0) {',
         'if ((runtime_device_is_rg353m() || runtime_device_is_rgds()) && strcmp(id, "system_volume") == 0) {')
+replace('''  if (needs_brightness && runtime_v90s_backlight_available()) {
+    attempted = 1;
+    if (!apply_runtime_v90s_brightness(device)) {''',
+        '''  if (needs_brightness && runtime_v90s_backlight_available()) {
+    attempted = 1;
+    const int restored = runtime_device_is_rgds() && !id;
+    if (!(restored ? run_display_control_command("restore", clamp_long(device->brightness, 1, 20), 1)
+                   : apply_runtime_v90s_brightness(device))) {''')
 replace('if (runtime_device_is_rg353m()) {\n    if (!run_volume_control_command(direction > 0 ? "up" : "down", 0, 0)) {',
         'if (runtime_device_is_rg353m() || runtime_device_is_rgds()) {\n'
         '    if (!run_volume_control_command(direction > 0 ? "up" : "down", 0, 0)) {')
 replace('  if (!runtime_device_is_rg353m() || ui->screen != SCREEN_SETTINGS ||\n',
         '  if ((!runtime_device_is_rg353m() && !runtime_device_is_rgds()) ||\n'
         '      ui->screen != SCREEN_SETTINGS ||\n')
+replace('''    if (!ui.rescue_network && !ui.power_overlay &&
+        !runtime_device_is_mf()) {
+      apply_device_runtime_settings(&ui.device, "system_brightness", NULL, 0);''',
+        '''    if (!ui.rescue_network && !ui.power_overlay &&
+        !runtime_device_is_mf()) {
+      if (runtime_device_is_rgds())
+        (void)run_display_control_command("restore", clamp_long(ui.device.brightness, 1, 20), 1);
+      else
+        apply_device_runtime_settings(&ui.device, "system_brightness", NULL, 0);''')
 replace('if (runtime_device_is_rg353m() && strcmp(id, "system_brightness") == 0) {',
         'if ((runtime_device_is_rg353m() || runtime_device_is_rgds()) && strcmp(id, "system_brightness") == 0) {')
 replace('    if (!power_only && !ui->power_overlay && runtime_device_is_rg353m()) {\n      if (ev.type == EV_SYN',
