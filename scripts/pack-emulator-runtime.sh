@@ -81,8 +81,8 @@ cc -O2 -Wall -Wextra -Werror $(pkg-config --cflags libdrm) \
     -o "$target/emulator/standalone/drastic/runner-rgds"
 python3 "$project/scripts/menu/install.py" "$target"
 python3 "$project/scripts/nds/install-rgds-controls.py" "$target"
-install -m755 "$project/scripts/saturn/yabasanshiro-keymap.sh" "$target/share/runtime/"
-install -m644 "$project/scripts/saturn/"{keymapv2-rgds.json,rgds-input.xml} "$target/factory-defaults/standalone/yabasanshiro/"
+sh "$project/scripts/install-input-profiles.sh" "$target"
+install -m644 "$project/scripts/saturn/rgds-input.xml" "$target/factory-defaults/standalone/yabasanshiro/"
 install -m755 "$pirry/yabasanshiro-pirry" "$target/emulator/standalone/yabasanshiro-pirry/"
 python3 "$project/scripts/saturn/patch-launchers.py" "$target"
 for engine in armsx2 yabasanshiro; do

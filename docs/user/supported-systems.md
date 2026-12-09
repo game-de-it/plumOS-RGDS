@@ -44,9 +44,17 @@ The table covers the 99 systems registered in the v0.1.0 IMG. Put games on the `
 
 Keep multi-disc descriptors with the referenced images. PlayStation 2 uses ARMSX2 and a matching PS2 BIOS.
 
+For games that support an analog controller in standalone PCSX-ReARMed, open `Controls → Port 1 device` in the RG menu and select `Analog (SCPH-1150)`.
+
 ### N64
 
 Select an alternate N64 profile if a game needs a different graphics backend. Keep each core’s save states with that core.
+
+In standalone Mupen64Plus, the left stick controls the N64 analog stick and the right stick controls the C buttons.
+
+### Saturn
+
+For games that support the Saturn 3D Control Pad, enable `Analog mode` in the controller settings of standalone YabaSanshiro or Pirry to use the left stick.
 
 ## Handheld consoles
 

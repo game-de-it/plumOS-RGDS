@@ -58,6 +58,7 @@ bash /project/scripts/menu/ftp/build.sh /ftp/busybox-1.36.1.tar.bz2 "$work/runti
 install -m 755 /project/scripts/menu/runtime/plumos-network-services "$work/runtime/bin/plumos-network-services"
 python3 /project/scripts/install-mame2010.py "$work/runtime" /mame2010
 python3 /project/scripts/apply-core-defaults.py "$work/runtime"
+sh /project/scripts/install-input-profiles.sh "$work/runtime"
 bash /project/scripts/menu/install-pyxel-audio.sh "$work/runtime"
 python3 /project/scripts/menu/patch-update-help.py "$work/runtime"
 install -m 755 /project/scripts/menu/runtime/plumos-system-update "$work/runtime/bin/plumos-system-update"
