@@ -196,7 +196,10 @@ launch() {
             set -- "$assets/bin/dropbear" -F -E -j -k -p "$host:$number" -r "$key"
             password_login_available || set -- "$@" -s
             ;;
-        ftp) set -- "$bb" tcpsvd -c 20 "$host" "$number" "$bb" ftpd -w -A -t 300 -T 3600 "$media" ;;
+        ftp)
+            set -- "$bb" tcpsvd -c 20 "$host" "$number" \
+                "$assets/bin/busybox-ftpd" ftpd -w -A -t 300 -T 3600 "$media"
+            ;;
         samba)
             smb_config "$host"
             export TMPDIR="$run/samba"

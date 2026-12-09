@@ -1,0 +1,34 @@
+--- a/networking/ftpd.c
++++ b/networking/ftpd.c
+@@ -395,7 +395,8 @@
+ 			" PASV\r\n"
+ 			" REST STREAM\r\n"
+ 			" MDTM\r\n"
+-			" SIZE\r\n");
++			" SIZE\r\n"
++			" UTF8\r\n");
+ 	cmdio_write(status, " Ok");
+ }
+ 
+@@ -1130,6 +1131,7 @@
+ 	const_DELE = mk_const4('D', 'E', 'L', 'E'),
+ 	const_EPSV = mk_const4('E', 'P', 'S', 'V'),
+ 	const_FEAT = mk_const4('F', 'E', 'A', 'T'),
++	const_OPTS = mk_const4('O', 'P', 'T', 'S'),
+ 	const_HELP = mk_const4('H', 'E', 'L', 'P'),
+ 	const_LIST = mk_const4('L', 'I', 'S', 'T'),
+ 	const_MDTM = mk_const4('M', 'D', 'T', 'M'),
+@@ -1403,6 +1405,13 @@
+ 					? STRNUM32(FTP_HELP)
+ 					: STRNUM32(FTP_STATOK)
+ 			);
++		else if (cmdval == const_OPTS) {
++			/* Pathnames are always UTF-8. Some clients explicitly opt in. */
++			if (G.ftp_arg && strcasecmp(G.ftp_arg, "UTF8 ON") == 0)
++				cmdio_write_raw("200 UTF8 enabled\r\n");
++			else
++				cmdio_write_raw("501 Unsupported option\r\n");
++		}
+ 		else if (cmdval == const_LIST) /* ls -l */
+ 			handle_list();
+ 		else if (cmdval == const_NLST) /* "name list", bare ls */

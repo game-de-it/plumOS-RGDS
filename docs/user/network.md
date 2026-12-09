@@ -7,7 +7,7 @@ Connect from **START → Network Settings**, then open **NW Service** to enable 
 | Service | Connection |
 | --- | --- |
 | SSH / SFTP | TCP 22. The factory login is `root` / `plumos`. Enabling SFTP also starts SSH. |
-| FTP | TCP 21. Connect anonymously to the user data area. |
+| FTP | TCP 21. Connect anonymously to the user data area. File names use UTF-8. |
 | Samba | Share `SDCARD`. The factory login is `plumos` / `plumos`. |
 | USB ADB | Connect the USB data cable and run `adb devices` on the computer. |
 

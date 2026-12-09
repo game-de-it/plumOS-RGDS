@@ -14,12 +14,15 @@ for suffix in img img.gz img.sha256; do
     test ! -e "$destination/plumOS-RGDS-v$version.$suffix"
 done
 mame2010=$project/output/inputs/mame2010
+ftp=$project/output/inputs/rgds-ftp
 bash "$project/scripts/fetch-mame2010.sh" "$mame2010"
+bash "$project/scripts/menu/ftp/fetch.sh" "$ftp"
 
 docker run --rm -i --privileged --platform linux/arm64 --network none \
     -v "$project:/project:ro" -v "$destination:/out" \
     -v "$base:/base.img:ro" -v "$runtime:/release-runtime.squashfs:ro" \
     -v "$mame2010:/mame2010:ro" \
+    -v "$ftp:/ftp:ro" \
     -v "$stock:/stock.img.gz:ro" plumos-rgds-builder:bookworm bash -s -- "$version" <<'BUILD'
 set -euo pipefail
 version=$1
@@ -51,6 +54,8 @@ test "$(unsquashfs -cat /release-runtime.squashfs RUNTIME_ABI)" = rgds-plumos-v1
 unsquashfs -no-progress -processors 4 -d "$work/runtime" /release-runtime.squashfs
 test -x "$work/runtime/share/rgds-network/libexec/samba/samba-dcerpcd"
 test -x "$work/runtime/share/rgds-network/libexec/samba/rpcd_classic"
+bash /project/scripts/menu/ftp/build.sh /ftp/busybox-1.36.1.tar.bz2 "$work/runtime/share/rgds-network"
+install -m 755 /project/scripts/menu/runtime/plumos-network-services "$work/runtime/bin/plumos-network-services"
 python3 /project/scripts/install-mame2010.py "$work/runtime" /mame2010
 python3 /project/scripts/apply-core-defaults.py "$work/runtime"
 bash /project/scripts/menu/install-pyxel-audio.sh "$work/runtime"

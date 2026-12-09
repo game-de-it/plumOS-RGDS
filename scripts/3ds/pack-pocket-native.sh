@@ -5,13 +5,16 @@ project=$(cd "$(dirname "$0")/../.." && pwd)
 release=${RGDS_POCKET_RELEASE_DIR:-$project/output/rgds-pocket-native-release}
 base="$project/output/rgds-3ds-60hz"
 pocket="$project/output/rgds-pocket-native"
+ftp="$project/output/inputs/rgds-ftp"
 reference=${RGDS_FRONTEND_SOURCE:-$project/../plumOS-RK3566/output/rgb30-v022/pinned-frontend-final/source/src}
 docker_bin=${RGDS_BUILD_DOCKER:-docker}
 mkdir -p "$release"
+bash "$project/scripts/menu/ftp/fetch.sh" "$ftp"
 
 "$docker_bin" run --rm --network none \
     -v "$release:/package" -v "$base:/base:ro" -v "$pocket/bundle:/bundle:ro" \
     -v "$project/output/inputs/pirry-rgds:/pirry:ro" \
+    -v "$ftp:/ftp:ro" \
     -v "$pocket/rocknix-g29p1:/gles:ro" -v "$pocket/private-roms/kart.3ds:/kart.3ds:ro" \
     -v "$project/scripts/3ds:/scripts:ro" -v "$project/VERSION:/release-version:ro" \
     -v "$project/scripts:/project-scripts:ro" -v "$reference:/reference:ro" \
@@ -53,6 +56,7 @@ mkdir -p "$release"
         -o "$image/bin/plumos-control-panel"
     install -m 755 /project-scripts/menu/frontend-launch "$image/bin/plumos-controller-ui"
     python3 /project-scripts/retroarch/refresh-melonds-launch.py "$image/bin/plumos-retroarch-launch"
+    bash /project-scripts/menu/ftp/build.sh /ftp/busybox-1.36.1.tar.bz2 "$image/share/rgds-network"
     install -m 755 /project-scripts/menu/runtime/plumos-volume-control \
         /project-scripts/menu/runtime/plumos-display-control \
         /project-scripts/menu/runtime/plumos-system-setting-write \

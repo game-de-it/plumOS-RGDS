@@ -7,7 +7,7 @@
 | サービス | 接続方法 |
 | --- | --- |
 | SSH / SFTP | TCP 22。初期ログインは `root` / `plumos`。SFTPを有効にするとSSHも起動します。 |
-| FTP | TCP 21。匿名で利用者領域に接続します。 |
+| FTP | TCP 21。匿名で利用者領域に接続します。日本語などのファイル名にはUTF-8を使います。 |
 | Samba | 共有名は `SDCARD`。初期ログインは `plumos` / `plumos`。 |
 | USB ADB | データ通信用のUSBケーブルで接続し、パソコンから `adb devices` を実行します。 |
 
