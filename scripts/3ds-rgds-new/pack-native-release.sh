@@ -65,10 +65,12 @@ PY
 "$docker_bin" run --rm --network none -v "$release:/package" \
     -v "$project/output/rgds-update-signing:/signing:ro" plumos-rgds-network:bookworm sh -euc '
     package=/package/plumOS-RGDS-runtime
+    unsquashfs -cat "$package.squashfs" share/rgds-network/update-ed25519.pem > /tmp/installed-update-key.pem
+    openssl pkey -in /signing/ed25519.pem -pubout -out /tmp/runtime-public.pem
+    cmp /tmp/installed-update-key.pem /tmp/runtime-public.pem
     openssl pkeyutl -sign -inkey /signing/ed25519.pem -rawin -in "$package.sha256" \
         -out "$package.sig.next"
-    openssl pkey -in /signing/ed25519.pem -pubout -out /tmp/runtime-public.pem
-    openssl pkeyutl -verify -pubin -inkey /tmp/runtime-public.pem -rawin -in "$package.sha256" \
+    openssl pkeyutl -verify -pubin -inkey /tmp/installed-update-key.pem -rawin -in "$package.sha256" \
         -sigfile "$package.sig.next"
     mv -f "$package.sig.next" "$package.sig"
 '

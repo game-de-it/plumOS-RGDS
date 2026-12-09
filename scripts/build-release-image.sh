@@ -6,11 +6,16 @@ base=${1:?Pass an existing RGDS seed image}
 runtime=${2:?Pass the verified RGDS runtime SquashFS}
 stock=${3:-$HOME/Downloads/RGDS/rgds_sdcard_20261009.img.gz}
 version=$(cat "$project/VERSION")
+destination=${RGDS_RELEASE_OUTPUT:-$project/output}
+mkdir -p "$destination"
+destination=$(cd "$destination" && pwd)
 for input in "$base" "$runtime" "$stock"; do test -s "$input"; done
-test ! -e "$project/output/plumOS-RGDS-v$version.img"
+for suffix in img img.gz img.sha256; do
+    test ! -e "$destination/plumOS-RGDS-v$version.$suffix"
+done
 
 docker run --rm -i --privileged --platform linux/arm64 --network none \
-    -v "$project:/project:ro" -v "$project/output:/out" \
+    -v "$project:/project:ro" -v "$destination:/out" \
     -v "$base:/base.img:ro" -v "$runtime:/release-runtime.squashfs:ro" \
     -v "$stock:/stock.img.gz:ro" plumos-rgds-builder:bookworm bash -s -- "$version" <<'BUILD'
 set -euo pipefail
@@ -34,10 +39,16 @@ chmod 0600 "$work/root/etc/shadow"
 ln -sfn /storage/plumos-rgds/frontend/bin/plumos-sftp-server "$work/root/usr/lib/sftp-server"
 sed -i "s/^VERSION_ID=.*/VERSION_ID=$version/" "$work/root/etc/os-release"
 payload=$work/root/usr/lib/plumos-rgds
+printf '%s\n' "$version" > "$payload/frontend/VERSION"
 cc -O2 -Wall -Wextra -Werror /project/scripts/clear-lower-logo.c $(pkg-config --cflags --libs libdrm) \
     -o "$payload/clear-lower-logo"
 test "$(unsquashfs -cat /release-runtime.squashfs RUNTIME_ABI)" = rgds-plumos-v1
 unsquashfs -no-progress -processors 4 -d "$work/runtime" /release-runtime.squashfs
+python3 /project/scripts/menu/patch-update-help.py "$work/runtime"
+install -m 755 /project/scripts/menu/runtime/plumos-system-update "$work/runtime/bin/plumos-system-update"
+if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    bash /project/scripts/clean-release-runtime.sh "$work/runtime"
+fi
 printf '%s\n' "$version" > "$work/runtime/VERSION"
 test "$(readlink "$work/root/sbin/init")" = /usr/lib/plumos-rgds/init
 mksquashfs "$work/runtime" "$work/factory.squashfs" -noappend -all-root -no-xattrs \

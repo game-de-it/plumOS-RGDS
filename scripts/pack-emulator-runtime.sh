@@ -26,6 +26,7 @@ strip --strip-unneeded "$work/melonds/melonds_libretro.so"
 cp "$work/melonds/LICENSE" "$work/melonds/melonds.LICENSE"
 cp "$melonds/melonds_libretro.info" "$work/melonds/"
 python3 "$project/scripts/prepare-emulator-runtime.py" "$reference" "$frontend_base" "$work/melonds" "$target"
+python3 "$project/scripts/menu/patch-update-help.py" "$target"
 install -m644 "$project/VERSION" "$target/VERSION"
 
 mkdir "$work/retroarch" "$work/numero"
@@ -59,6 +60,7 @@ install -m755 /bin/bash "$target/bin/bash"
 ln -s ../../apps/pyxel/lib/libSDL2-2.0.so.0 "$target/emulator/lib/libSDL2-2.0.so.0"
 bash "$project/scripts/nds/build-runtime.sh" "$nds_archives" "$target"
 python3 "$project/scripts/nds/install-launchers.py" "$target"
+python3 "$project/scripts/apply-core-defaults.py" "$target"
 cc -O2 -Wall -Wextra -Werror $(pkg-config --cflags freetype2 libdrm) \
     "$project/scripts/menu/standalone.c" $(pkg-config --libs freetype2 libdrm) \
     -o "$target/bin/plumos-rgds-menu"
@@ -73,6 +75,7 @@ python3 "$project/scripts/nds/install-rgds-controls.py" "$target"
 install -m755 "$project/scripts/saturn/yabasanshiro-keymap.sh" "$target/share/runtime/"
 install -m644 "$project/scripts/saturn/"{keymapv2-rgds.json,rgds-input.xml} "$target/factory-defaults/standalone/yabasanshiro/"
 install -m755 "$pirry/yabasanshiro-pirry" "$target/emulator/standalone/yabasanshiro-pirry/"
+python3 "$project/scripts/saturn/patch-launchers.py" "$target"
 for engine in armsx2 yabasanshiro; do
     engine_root=$target/emulator/standalone/$engine
     executable=$engine_root/$engine
@@ -92,6 +95,9 @@ python3 "$project/scripts/menu/patch-hardware-keys.py" \
     /reference-services/plumos_bubble_volume_keys.c "$work/hardware-keys.c"
 cc -O2 -Wall -Wextra -Werror "$work/hardware-keys.c" \
     -o "$target/bin/plumos-volume-keys"
+cc -O2 -Wall -Wextra -Werror $(pkg-config --cflags freetype2 libdrm) \
+    "$project/scripts/menu/control-panel.c" $(pkg-config --libs freetype2 libdrm) \
+    -o "$target/bin/plumos-control-panel"
 python3 "$project/scripts/3ds/install.py" "$target" /out/inputs/azahar
 python3 "$project/scripts/3ds/install-native.py" "$target" /out/inputs/azahar
 

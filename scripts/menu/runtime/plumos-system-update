@@ -46,8 +46,23 @@ version=$("$tools/bin/unsquashfs" -cat "$image" VERSION)
 printf 'Verified RGDS runtime %s (%s)\n' "$version" "$hash"
 [ "$action" = request-latest ] || exit 0
 
-mkdir -p "$inbox/.installed"
 staged=$inbox/.installed/$hash.squashfs
+selected=$(readlink "$active" || :)
+if [ "$selected" = "$staged" ] && verify_image "$staged" 2>/dev/null; then
+    fail 'This runtime is already selected'
+fi
+previous_source=$active
+if [ -L "$active" ]; then
+    previous_source=$active.previous
+fi
+if [ ! -f "$previous_source" ]; then
+    previous_source=/usr/lib/plumos-rgds/emulators.squashfs
+fi
+[ -f "$previous_source" ] || fail 'Current runtime is missing'
+previous_hash=$(sha256sum "$previous_source" | cut -d ' ' -f 1)
+[ "$previous_hash" != "$hash" ] || fail 'This runtime is already installed'
+
+mkdir -p "$inbox/.installed"
 if ! verify_image "$staged" 2>/dev/null; then
     staged_next=$staged.part.$$
     cp "$image" "$staged_next" || fail 'Cannot stage update on the SD card'
@@ -55,16 +70,12 @@ if ! verify_image "$staged" 2>/dev/null; then
     sync
     mv -f "$staged_next" "$staged"
 fi
-if [ "$(readlink "$active" || :)" = "$staged" ]; then
-    fail 'This runtime is already selected'
+if [ "$selected" = "$staged" ]; then
+    sync
+    printf 'Repaired staged %s for next boot\n' "$version"
+    exit 0
 fi
-previous_source=$active
-if [ ! -f "$previous_source" ]; then
-    previous_source=/usr/lib/plumos-rgds/emulators.squashfs
-fi
-[ -f "$previous_source" ] || fail 'Current runtime is missing'
 next=$active.next.$$
-previous_hash=$(sha256sum "$previous_source" | cut -d ' ' -f 1)
 previous=$inbox/.installed/$previous_hash.squashfs
 if ! [ "$(sha256sum "$previous" 2>/dev/null | cut -d ' ' -f 1)" = "$previous_hash" ]; then
     staged_next=$previous.part.$$

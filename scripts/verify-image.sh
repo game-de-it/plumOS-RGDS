@@ -8,7 +8,9 @@ update=${2:-$project/output/rgds-pocket-native-release}
 builder=plumos-rgds-builder:bookworm
 test -s "$seed"
 docker run --rm -i --privileged --network none --platform linux/arm64 \
-    -v "$seed:/seed.img:ro" -v "$update:/update:ro" "$builder" bash -s -- "$version" <<'BUILD'
+    -v "$seed:/seed.img:ro" -v "$update:/update:ro" \
+    -v "$project/scripts/blank-lower-boot-logo.py:/verify-boot.py:ro" \
+    "$builder" bash -s -- "$version" <<'BUILD'
 set -euo pipefail
 version=$1
 sfdisk --verify /seed.img
@@ -28,8 +30,12 @@ for entry in '1 uboot' '2 boot' '3 rootfs' '4 storage'; do
     read -r number label <<< "$entry"
     test "$(sfdisk --part-label "$disk" "$number")" = "$label"
 done
+python3 /verify-boot.py --verify "${disk}p2"
 test -f /mnt/storage/.plumos-rgds-seed
 test "$(readlink /mnt/system/sbin/init)" = /usr/lib/plumos-rgds/init
+test "$(readlink /mnt/system/etc/resolv.conf)" = /run/resolv.conf
+grep -Fxq "VERSION_ID=$version" /mnt/system/etc/os-release
+test "$(cat /mnt/system/usr/lib/plumos-rgds/frontend/VERSION)" = "$version"
 mount -t tmpfs tmpfs /mnt/system/dev
 mknod -m 0666 /mnt/system/dev/null c 1 3
 chroot /mnt/system /bin/sh -se <<'COMMANDS'
@@ -65,6 +71,20 @@ if [ -f "$runtime" ]; then
     test "$(unsquashfs -cat "$runtime" RUNTIME_ABI)" = rgds-plumos-v1
     unsquashfs -cat "$runtime" config/frontend/systems.json > /tmp/rgds-systems.json
     unsquashfs -ll "$runtime" > /tmp/rgds-runtime-files
+    if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        test_archive_files=/tmp/rgds-runtime-files
+        for archive in "$runtime" /update/plumOS-RGDS-runtime.squashfs; do
+            if [ "$archive" != "$runtime" ]; then
+                test_archive_files=/tmp/rgds-update-files
+                unsquashfs -ll "$archive" > "$test_archive_files"
+            fi
+            if grep -E '/standalone/pocket-native/(games(/|$)|rom-fingerprints$)|/standalone/pocket-native/.*/title\.so$' \
+                "$test_archive_files"; then
+                echo 'Public runtime contains a Pocket Native test profile or converted game' >&2
+                exit 1
+            fi
+        done
+    fi
     python3 - <<'CATALOG'
 import json
 from pathlib import Path
@@ -135,15 +155,62 @@ mkdir -p "$PLUMOS_RUNTIME_ROOT"
 test "$(cat "$mounted/VERSION")" = "$version"
 "$PLUMOS_ROOT/bin/plumos-text-ui" top --refresh > /run/rgds-fe-top
 grep -q 'NES' /run/rgds-fe-top
-"$PLUMOS_ROOT/bin/plumos-system-update" check
-"$PLUMOS_ROOT/bin/plumos-system-update" request-latest
+updater=$PLUMOS_ROOT/bin/plumos-system-update
+inbox=$PLUMOS_USERDATA_ROOT/Updates
+bundle=$inbox/plumOS-RGDS-runtime
+reject_update() {
+    if "$updater" request-latest > /run/rejected-update.log 2>&1; then
+        echo 'Unexpectedly accepted an invalid RGDS update' >&2
+        exit 1
+    fi
+    grep -F "$1" /run/rejected-update.log
+    test ! -e "$active" && test ! -L "$active"
+    test ! -e "$inbox/.installed"
+}
+mv "$bundle.sig" "$inbox/plumos-rk3566-runtime.sig"
+reject_update 'signed RGDS runtime bundle'
+mv "$inbox/plumos-rk3566-runtime.sig" "$bundle.sig"
+mv "$bundle.sig" "$bundle.valid.sig"
+printf 'invalid signature\n' > "$bundle.sig"
+reject_update 'Invalid Ed25519 signature'
+mv -f "$bundle.valid.sig" "$bundle.sig"
+mv "$bundle.squashfs" "$bundle.valid.squashfs"
+printf 'invalid SquashFS contents\n' > "$bundle.squashfs"
+reject_update 'SHA-256 mismatch'
+mv -f "$bundle.valid.squashfs" "$bundle.squashfs"
+"$updater" check
+"$updater" request-latest
 test "$(readlink "$active")" = "/storage/user/Updates/.installed/$update_hash.squashfs"
 test "$(readlink "$active.previous")" = "/storage/user/Updates/.installed/$factory_hash.squashfs"
 umount "$mounted"
+# A staged image can be damaged between verification and the next boot.
+staged=$(readlink "$active")
+mv "$staged" "$staged.valid"
+printf 'damaged staged image\n' > "$staged"
+"$boot" --prepare
+test "$(cat "$mounted/VERSION")" = "$version"
+test -L "$active"
+echo 'Booted the previous runtime after detecting a damaged staged package.'
+umount "$mounted"
+mv -f "$staged.valid" "$staged"
 "$boot" --prepare
 test ! -L "$active"
 test "$(sha256sum "$active" | cut -d ' ' -f 1)" = "$update_hash"
 test "$(cat "$mounted/VERSION")" = "$update_version"
+if "$updater" request-latest > /run/rejected-update.log 2>&1; then
+    echo 'Unexpectedly restaged the installed runtime' >&2
+    exit 1
+fi
+grep -F 'This runtime is already installed' /run/rejected-update.log
+test "$(readlink "$active.previous")" = "/storage/user/Updates/.installed/$factory_hash.squashfs"
+if grep -Fq 'Repaired staged %s for next boot' "$updater"; then
+    printf 'damaged staged image\n' > "$staged"
+    ln -sfnT "$staged" "$active"
+    "$updater" request-latest > /run/repaired-update.log
+    grep -F "Repaired staged $update_version for next boot" /run/repaired-update.log
+    test "$(sha256sum "$staged" | cut -d ' ' -f 1)" = "$update_hash"
+    test "$(readlink "$active.previous")" = "/storage/user/Updates/.installed/$factory_hash.squashfs"
+fi
 umount "$mounted"
 # Select the updater's retained factory archive and run the same boot path.
 ln -sfnT "$(readlink "$active.previous")" "$active"
