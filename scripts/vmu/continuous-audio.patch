@@ -1,0 +1,89 @@
+diff --git a/audio.cpp b/audio.cpp
+index aca5c72..5527c61 100644
+--- a/audio.cpp
++++ b/audio.cpp
+@@ -19,6 +19,7 @@
+ #include "audio.h"
+ 
+ VE_VMS_AUDIO::VE_VMS_AUDIO(VE_VMS_CPU *_cpu, VE_VMS_RAM *_ram)
++	: sampleRemainder(0), phase(0.0)
+ {
+ 	T1LR_reg = 0;
+ 	T1LC_reg = 128;
+@@ -40,31 +41,33 @@ VE_VMS_AUDIO::~VE_VMS_AUDIO()
+ 
+ void VE_VMS_AUDIO::generateSignal(retro_audio_sample_t &audio_cb)
+ {
+-	if(!IsEnabled) 
++	// Keep the advertised sample rate during silent and audible frames alike.
++	sampleRemainder += SAMPLE_RATE;
++	const unsigned sampleCount = sampleRemainder / FPS;
++	sampleRemainder %= FPS;
++
++	if (!IsEnabled)
+ 	{
+-		audio_cb(0, 0);
++		phase = 0.0;
++		for (unsigned i = 0; i < sampleCount; ++i)
++			audio_cb(0, 0);
+ 		return;
+ 	}
+-	
+-	double T1LC_reg_D = T1LC_reg;
+-	double T1LR_reg_D = T1LR_reg;
+-
+-	//1 second is equal to 32768 samples
+ 
+-	int16_t waveWidth = (int16_t) ((256 - T1LR_reg_D) * (SAMPLE_RATE / frequency));    //1 Wave (In samples not seconds)
++	// Use timer ticks scaled by the sample rate to keep fractional periods.
++	// The buzzer's period can span multiple video frames.
++	const double period = (256 - T1LR_reg) * SAMPLE_RATE;
++	const double compare = (T1LC_reg - T1LR_reg) * SAMPLE_RATE;
++	if (phase >= period)
++		phase = fmod(phase, period);
+ 
+-	double lowLevelWidth = abs((((T1LC_reg_D - T1LR_reg_D)/(256 - T1LR_reg_D)) * waveWidth));
+-
+-	//lowLevelWidth = 0.5 * waveWidth;	//Many mini-games don't care about T1LD, 0.5 would play a sound close to the original.
+-
+-	for(int i = 0; i < SAMPLE_RATE / FPS; i++)
++	for (unsigned i = 0; i < sampleCount; ++i)
+ 	{
+-		int16_t amplitude = 0x7FFF;
+-		if(waveWidth != 0) 
+-			if((i%waveWidth) < lowLevelWidth)
+-            amplitude = 0;
+-		
++		const int16_t amplitude = phase < compare ? 0 : 0x7FFF;
+ 		audio_cb(amplitude, amplitude);
++		phase += frequency;
++		if (phase >= period)
++			phase = fmod(phase, period);
+ 	}
+ }
+ 
+diff --git a/audio.h b/audio.h
+index 1ad8fd6..8b0930f 100644
+--- a/audio.h
++++ b/audio.h
+@@ -51,6 +51,8 @@ private:
+ 	int T1LC_reg;
+ 	bool IsEnabled;
+ 	int T1LR_old;
++	unsigned sampleRemainder;
++	double phase;
+ 	
+ 	double frequency;	//This is supposed to be the CPU's frequency, but we have made the CPU's clock fixed
+ 	
+diff --git a/t1.cpp b/t1.cpp
+index ec3f19c..ee0346b 100644
+--- a/t1.cpp
++++ b/t1.cpp
+@@ -86,6 +86,7 @@ void VE_VMS_TIMER1::runTimer()
+ 
+ 		//Reload contents
+ 		ram->T1RL_data = ram->readByte_RAW(T1LR);
++		audio->setT1(ram->T1RL_data);
+ 	}
+ 	//Overflow in ram->T1RL_data, 16-bit mode
+ 	else if(ram->T1RL_data > 255 && TRLONGEnabled)

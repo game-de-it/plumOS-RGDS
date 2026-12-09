@@ -42,6 +42,15 @@ make -C "$work/numero" -j8 platform=unix
 install -m755 "$work/numero/numero_libretro.so" "$target/cores/numero_libretro.so"
 install -m644 "$work/numero/LICENSE" "$target/licenses/numero-LICENSE"
 
+mkdir "$work/vemulator"
+tar -xf /out/inputs/vmu/vemulator-27a062f6ae532e5028e4fb54f523cc689e78146a.tar.gz \
+    --strip-components=1 -C "$work/vemulator"
+patch -d "$work/vemulator" -p1 < "$project/scripts/vmu/continuous-audio.patch"
+make -C "$work/vemulator" -j8 platform=unix GIT_VERSION=27a062f
+strip --strip-unneeded "$work/vemulator/vemulator_libretro.so"
+install -m755 "$work/vemulator/vemulator_libretro.so" "$target/cores/vemulator_libretro.so"
+install -m644 "$work/vemulator/COPYING" "$target/licenses/vemulator-LICENSE"
+
 # The stock DTB reports the native RGDS input device. Build the reference frontend
 # with the corresponding Pyxel profile name used in the installed catalog.
 cp -a "$source/." "$work/source"
