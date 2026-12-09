@@ -66,7 +66,6 @@ for helper in "$root"/lib/udev/*; do
 done
 cp -a /usr/share/alsa "$root/usr/share/"
 cp -a /usr/share/zoneinfo "$root/usr/share/"
-ln -s /run/resolv.conf "$root/etc/resolv.conf"
 ln -s /storage/plumos-rgds/frontend/bin/plumos-sftp-server "$root/usr/lib/sftp-server"
 install -d "$root/usr/libexec"
 ln -s /storage/plumos-rgds/frontend/share/rgds-network/libexec/samba "$root/usr/libexec/samba"

@@ -154,6 +154,15 @@ create_samba_login() {
     printf '%s\n' "$password" >"$config/samba-client-password.next"
     mv -fT "$config/samba-client-password.next" "$config/samba-client-password"
 }
+samba_guest_files() {
+    cat /etc/passwd >"$run/samba/passwd"
+    printf '%s\n' 'nobody:x:65534:65534:nobody:/nonexistent:/bin/false' >>"$run/samba/passwd"
+    cat /etc/group >"$run/samba/group"
+    if ! awk -F: '$3 == 65534 { found = 1 } END { exit !found }' "$run/samba/group"; then
+        printf '%s\n' 'nogroup:x:65534:' >>"$run/samba/group"
+    fi
+    chmod 0644 "$run/samba/passwd" "$run/samba/group"
+}
 password_login_available() {
     [ -r /etc/shadow ] && awk -F: '
         $1 == "root" && $2 != "" && $2 !~ /^[!*]/ { found=1 }
@@ -188,11 +197,22 @@ launch() {
                 set -- "$@" -c "$assets/bin/sftp-server -d $media"
             fi
             ;;
-        ftp) set -- "$bb" tcpsvd -c 12 "$host" "$number" "$bb" ftpd -A -t 120 "$media" ;;
+        ftp) set -- "$bb" tcpsvd -c 12 "$host" "$number" "$bb" ftpd -w -t 120 "$media" ;;
         samba)
             smb_config "$host"
             export TMPDIR="$run/samba"
-            set -- "$assets/bin/smbd" -F --no-process-group -s "$run/samba/smb.conf" ;;
+            set -- "$assets/bin/smbd" -F --no-process-group -s "$run/samba/smb.conf"
+            # smbd initializes the guest identity even when every share requires login.
+            if ! grep -q '^nobody:' /etc/passwd; then
+                samba_guest_files
+                set -- /bin/busybox unshare -m --propagation private /bin/sh -ec '
+                    /bin/busybox mount --bind "$1/passwd" /etc/passwd
+                    /bin/busybox mount --bind "$1/group" /etc/group
+                    shift
+                    exec "$@"
+                ' sh "$run/samba" "$@"
+            fi
+            ;;
     esac
     setsid "$@" >>"$run/$service.log" 2>&1 </dev/null 9>&- &
     printf '%s\n' "$!" >"$run/$service.pid"
