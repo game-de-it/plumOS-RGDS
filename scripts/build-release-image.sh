@@ -13,10 +13,13 @@ for input in "$base" "$runtime" "$stock"; do test -s "$input"; done
 for suffix in img img.gz img.sha256; do
     test ! -e "$destination/plumOS-RGDS-v$version.$suffix"
 done
+mame2010=$project/output/inputs/mame2010
+bash "$project/scripts/fetch-mame2010.sh" "$mame2010"
 
 docker run --rm -i --privileged --platform linux/arm64 --network none \
     -v "$project:/project:ro" -v "$destination:/out" \
     -v "$base:/base.img:ro" -v "$runtime:/release-runtime.squashfs:ro" \
+    -v "$mame2010:/mame2010:ro" \
     -v "$stock:/stock.img.gz:ro" plumos-rgds-builder:bookworm bash -s -- "$version" <<'BUILD'
 set -euo pipefail
 version=$1
@@ -44,6 +47,7 @@ cc -O2 -Wall -Wextra -Werror /project/scripts/clear-lower-logo.c $(pkg-config --
     -o "$payload/clear-lower-logo"
 test "$(unsquashfs -cat /release-runtime.squashfs RUNTIME_ABI)" = rgds-plumos-v1
 unsquashfs -no-progress -processors 4 -d "$work/runtime" /release-runtime.squashfs
+python3 /project/scripts/install-mame2010.py "$work/runtime" /mame2010
 python3 /project/scripts/menu/patch-update-help.py "$work/runtime"
 install -m 755 /project/scripts/menu/runtime/plumos-system-update "$work/runtime/bin/plumos-system-update"
 if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then

@@ -19,6 +19,7 @@ done
 mkdir -p "$output"
 "$project/scripts/fetch-melonds.sh" "$output/inputs/melonds"
 "$project/scripts/fetch-numero.sh" "$output/inputs/numero"
+bash "$project/scripts/fetch-mame2010.sh" "$output/inputs/mame2010"
 bash "$project/scripts/fetch-nds.sh" "$output/inputs/nds"
 bash "$project/scripts/saturn/build-pirry-rgds.sh" "$reference" "$output/inputs/pirry-rgds"
 docker build --platform linux/arm64 --tag "$builder" - < "$project/scripts/Dockerfile"

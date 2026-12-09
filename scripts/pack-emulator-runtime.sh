@@ -61,6 +61,7 @@ ln -s ../../apps/pyxel/lib/libSDL2-2.0.so.0 "$target/emulator/lib/libSDL2-2.0.so
 bash "$project/scripts/nds/build-runtime.sh" "$nds_archives" "$target"
 python3 "$project/scripts/nds/install-launchers.py" "$target"
 python3 "$project/scripts/apply-core-defaults.py" "$target"
+python3 "$project/scripts/install-mame2010.py" "$target" /out/inputs/mame2010
 cc -O2 -Wall -Wextra -Werror $(pkg-config --cflags freetype2 libdrm) \
     "$project/scripts/menu/standalone.c" $(pkg-config --libs freetype2 libdrm) \
     -o "$target/bin/plumos-rgds-menu"
