@@ -30,7 +30,7 @@ docker run --rm -i --privileged --platform linux/arm64 --network none \
     -v "$base:/base.img:ro" -v "$runtime:/release-runtime.squashfs:ro" \
     -v "$mame2010:/mame2010:ro" \
     -v "$ftp:/ftp:ro" \
-    "${emulator_mount[@]}" \
+    ${emulator_mount[@]+"${emulator_mount[@]}"} \
     -v "$stock:/stock.img.gz:ro" plumos-rgds-builder:bookworm bash -s -- "$version" <<'BUILD'
 set -euo pipefail
 version=$1
