@@ -37,4 +37,23 @@ else
 fi
 
 cd "$runtime"
+upper_touch=
+lower_touch=
+for input in /sys/class/input/event*/device/name; do
+    event=${input%/device/name}
+    case "$(cat "$input" 2>/dev/null || :)" in
+        gt9xx-1) upper_touch=/dev/input/${event##*/} ;;
+        gt9xx-0) lower_touch=/dev/input/${event##*/} ;;
+    esac
+done
+if [ -c "$upper_touch" ] && [ -c "$lower_touch" ]; then
+    # SDL's KMS window tracks every touchscreen. Keep lower-panel events
+    # available to the system control panel and out of the PPSSPP window.
+    exec unshare -m sh -eu -c '
+        mount --make-rprivate /
+        mount --bind /dev/null "$1"
+        shift
+        exec "$@"
+    ' sh "$lower_touch" ./bin/PPSSPPSDL --fullscreen --graphics="$graphics" "$@"
+fi
 exec ./bin/PPSSPPSDL --fullscreen --graphics="$graphics" "$@"

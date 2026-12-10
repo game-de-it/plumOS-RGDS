@@ -29,7 +29,7 @@ REGIONS = (
     (BOOT_START, ROOT_START, "df044c8bd664e40ad00f846cc547e681ca4cc3f25734bd97be3e47c216e75e92"),
 )
 
-blank_logo = runpy.run_path(str(Path(__file__).with_name("blank-lower-boot-logo.py")))["blank_logo"]
+boot_patch = runpy.run_path(str(Path(__file__).with_name("blank-lower-boot-logo.py")))
 
 
 def encode_entry(type_id, part_id, start, end, name):
@@ -97,7 +97,7 @@ def main(stock_gzip, system, storage, destination):
                 if hashlib.sha256(data).hexdigest() != expected:
                     raise ValueError(f"unexpected official boot bytes at sector {start}")
                 if start == BOOT_START:
-                    data = blank_logo(data)
+                    data = boot_patch["enable_upper_touch"](boot_patch["blank_logo"](data))
                 write_at(image, start, data)
             copy_sparse(image, ROOT_START, system)
             copy_sparse(image, storage_start, storage)
