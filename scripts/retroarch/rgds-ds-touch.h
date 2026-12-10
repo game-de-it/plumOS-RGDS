@@ -5,7 +5,7 @@ static struct
 {
    int fd, x, y;
    struct input_absinfo x_range, y_range;
-   bool checked, down, trace;
+   bool checked, down;
 } rgds_touch = {.fd = -1};
 
 static void rgds_touch_close(void)
@@ -23,7 +23,6 @@ static bool rgds_touch_open(void)
    rgds_touch.checked = true;
    if (!name || !*name)
       return false;
-   rgds_touch.trace = getenv("PLUMOS_RGDS_DS_TOUCH_TRACE") != NULL;
    rgds_touch.fd = open(name, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
    if (rgds_touch.fd < 0)
       return false;
@@ -75,11 +74,6 @@ static bool rgds_touch_state(unsigned port, unsigned device, unsigned idx,
          rgds_touch.down = event.value != 0;
       else if (event.type == EV_SYN && event.code == SYN_DROPPED)
          rgds_touch.down = false;
-      if (rgds_touch.trace && event.type == EV_SYN && event.code == SYN_REPORT)
-         RARCH_LOG("[RGDS] Touch x=%d y=%d pressed=%d.\n",
-               rgds_touch_scale(rgds_touch.x, &rgds_touch.x_range, 255),
-               rgds_touch_scale(rgds_touch.y, &rgds_touch.y_range, 191),
-               rgds_touch.down);
    }
    *value = 0;
    if (idx)

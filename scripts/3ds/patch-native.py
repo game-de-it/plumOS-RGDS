@@ -618,21 +618,6 @@ replace_once(audio_source,
             } else {
                 state.current_buffer = Codec::DecodePCM16(num_channels, memory, remaining_samples);
             }''')
-replace_once(audio, "#include <cstddef>\n", "#include <cstddef>\n#include <cstdlib>\n")
-measurement = '    static const bool measure = std::getenv("PLUMOS_AZAHAR_AUDIO_STATS") != nullptr;\n    if (measure) {'
-anchor = "    // Hold last emitted frame; this prevents popping.\n"
-replace_once(audio, anchor, measurement + """
-        static std::size_t requested, repeated;
-        requested += num_frames;
-        repeated += num_frames - frames_written;
-        if (requested >= sink->GetNativeSampleRate()) {
-            LOG_INFO(Audio_Sink, "RGDS audio buffer: held {}/{} frames", repeated, requested);
-            requested = repeated = 0;
-        }
-    }
-
-""" + anchor)
-
 input_common = source / "input_common/main.cpp"
 replace_once(input_common, "#include <thread>\n", "#include <thread>\n#ifdef HAVE_SDL2\n#include <SDL_power.h>\n#endif\n")
 replace_once(input_common, "    sdl->GetSystemBatteryState(new_state.percentage, new_state.charging);\n",

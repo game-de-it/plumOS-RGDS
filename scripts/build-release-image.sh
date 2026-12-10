@@ -5,6 +5,7 @@ project=$(cd "$(dirname "$0")/.." && pwd)
 base=${1:?Pass an existing RGDS seed image}
 runtime=${2:?Pass the verified RGDS runtime SquashFS}
 stock=${3:-$HOME/Downloads/RGDS/rgds_sdcard_20261009.img.gz}
+emulators=${4:-}
 version=$(cat "$project/VERSION")
 destination=${RGDS_RELEASE_OUTPUT:-$project/output}
 mkdir -p "$destination"
@@ -18,11 +19,18 @@ ftp=$project/output/inputs/rgds-ftp
 bash "$project/scripts/fetch-mame2010.sh" "$mame2010"
 bash "$project/scripts/menu/ftp/fetch.sh" "$ftp"
 
+emulator_mount=()
+if [ -n "$emulators" ]; then
+    emulators=$(cd "$emulators" && pwd)
+    for binary in retroarch-rgds azahar-rgds pocket-native; do test -x "$emulators/$binary"; done
+    emulator_mount=(-v "$emulators:/release-emulators:ro")
+fi
 docker run --rm -i --privileged --platform linux/arm64 --network none \
     -v "$project:/project:ro" -v "$destination:/out" \
     -v "$base:/base.img:ro" -v "$runtime:/release-runtime.squashfs:ro" \
     -v "$mame2010:/mame2010:ro" \
     -v "$ftp:/ftp:ro" \
+    "${emulator_mount[@]}" \
     -v "$stock:/stock.img.gz:ro" plumos-rgds-builder:bookworm bash -s -- "$version" <<'BUILD'
 set -euo pipefail
 version=$1
@@ -53,6 +61,11 @@ cc -O2 -Wall -Wextra -Werror /project/scripts/clear-lower-logo.c $(pkg-config --
     -o "$payload/clear-lower-logo"
 test "$(unsquashfs -cat /release-runtime.squashfs RUNTIME_ABI)" = rgds-plumos-v1
 unsquashfs -no-progress -processors 4 -d "$work/runtime" /release-runtime.squashfs
+if [ -d /release-emulators ]; then
+    install -m755 /release-emulators/retroarch-rgds "$work/runtime/bin/retroarch-rgds"
+    install -m755 /release-emulators/azahar-rgds "$work/runtime/emulator/standalone/azahar/azahar-rgds"
+    install -m755 /release-emulators/pocket-native "$work/runtime/emulator/standalone/pocket-native/pocket-native"
+fi
 test -x "$work/runtime/share/rgds-network/libexec/samba/samba-dcerpcd"
 test -x "$work/runtime/share/rgds-network/libexec/samba/rpcd_classic"
 bash /project/scripts/menu/ftp/build.sh /ftp/busybox-1.36.1.tar.bz2 "$work/runtime/share/rgds-network"
