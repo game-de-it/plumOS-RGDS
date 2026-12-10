@@ -26,6 +26,7 @@ strip --strip-unneeded "$work/melonds/melonds_libretro.so"
 cp "$work/melonds/LICENSE" "$work/melonds/melonds.LICENSE"
 cp "$melonds/melonds_libretro.info" "$work/melonds/"
 python3 "$project/scripts/prepare-emulator-runtime.py" "$reference" "$frontend_base" "$work/melonds" "$target"
+python3 "$project/scripts/retroarch/install-menu-defaults.py" "$target"
 python3 "$project/scripts/menu/patch-update-help.py" "$target"
 install -m644 "$project/VERSION" "$target/VERSION"
 
