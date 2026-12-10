@@ -106,7 +106,6 @@ if [ -n "${reference_frontend:-}" ]; then
         /out/inputs/nds /out/inputs/pirry-rgds \
         "$payload/emulators.squashfs"
 fi
-python3 /project/scripts/make-probe-rom.py "$payload/rgds-probe.nes"
 cp /reference-assets/{boot-splash,provision-start,provision-error}.xrgb "$payload/"
 
 for executable in "$frontend"/bin/{plumos-controller-ui,plumos-library-scan,plumos-text-ui,plumos-frontend,retroarch} \
@@ -125,7 +124,8 @@ done
 base=/usr/lib/plumos-rgds/frontend
 chroot "$root" "$base/bin/plumos-controller-ui" --help
 chroot "$root" "$base/bin/retroarch" --version
-prg=/usr/lib/plumos-rgds/rgds-probe.nes
+prg=/tmp/rgds-probe.nes
+python3 /project/scripts/make-probe-rom.py "$root$prg"
 cc -O2 -I "$work/pico-source/libretro-common/include" /project/scripts/core-smoke.c -ldl -o "$root/tmp/core-smoke"
 for core in quicknes fceumm 2048; do
     rom=("$prg")
@@ -134,10 +134,10 @@ for core in quicknes fceumm 2048; do
 done
 rm -f "$root/tmp/core-smoke" "$root/tmp/2048.srm"
 
-# Verify that the catalog scanner can index the included ROM in a new Runtime.
+# Verify that the catalog scanner can index a temporary test ROM.
 test_state=$root/tmp/check
 mkdir -p "$test_state/home" "$test_state/user/Roms/nes" "$test_state/user/Images" "$test_state/user/BIOS"
-cp "$payload/rgds-probe.nes" "$test_state/user/Roms/nes/plumOS RGDS Test.nes"
+mv "$root$prg" "$test_state/user/Roms/nes/plumOS RGDS Test.nes"
 chroot "$root" /bin/busybox env HOME=/tmp/check/home PLUMOS_ROOT=/tmp/check/frontend \
     PLUMOS_SDCARD_ROOT=/tmp/check/user PLUMOS_RUNTIME_ROOT=/tmp/check \
     PLUMOS_ROM_ROOT=/tmp/check/user/Roms PLUMOS_IMAGE_ROOT=/tmp/check/user/Images \
@@ -153,5 +153,6 @@ chroot "$root" /bin/busybox env HOME=/tmp/check/home PLUMOS_ROOT=/tmp/check/fron
     "$base/bin/plumos-controller-ui" --renderer text --once --no-clear > "$work/frontend-smoke.log"
 grep -Eq 'NES|2048' "$work/frontend-smoke.log"
 rm -rf "$test_state"
+test ! -e "$payload/rgds-probe.nes"
 
 bash /project/scripts/pack-image.sh "$root" "$work" "$version" /stock.img.gz /out

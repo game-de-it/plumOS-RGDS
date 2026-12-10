@@ -139,9 +139,6 @@ export PLUMOS_ROM_ROOT=$PLUMOS_SDCARD_ROOT/Roms
 export PLUMOS_BIOS_ROOT=$PLUMOS_SDCARD_ROOT/BIOS
 export PLUMOS_IMAGE_ROOT=$PLUMOS_SDCARD_ROOT/Images
 mkdir -p "$PLUMOS_ROM_ROOT/nes" "$PLUMOS_BIOS_ROOT" "$PLUMOS_IMAGE_ROOT"
-if [ "$PLUMOS_SDCARD_ROOT" != /storage/user ]; then
-    cp "$payload/rgds-probe.nes" "$PLUMOS_ROM_ROOT/nes/plumOS RGDS Test.nes"
-fi
 "$payload/start-fe" --prepare || say "frontend preparation failed"
 "$payload/init-audio" || say "could not initialize RGDS speaker audio"
 

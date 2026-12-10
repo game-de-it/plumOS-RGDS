@@ -80,11 +80,6 @@ esac
 mount -t vfat -o rw,noatime,utf8,nodev,nosuid "$partition" "$user_mount"
 mkdir -p "$user_mount/Roms/nes" "$user_mount/BIOS" "$user_mount/Images" "$user_mount/Logs"
 if [ ! -e "$journal/ready" ]; then
-    probe=/usr/lib/plumos-rgds/rgds-probe.nes
-    if [ ! -e "$user_mount/Roms/nes/plumOS RGDS Test.nes" ]; then
-        cp "$probe" "$user_mount/Roms/nes/.plumos-test.new"
-        mv "$user_mount/Roms/nes/.plumos-test.new" "$user_mount/Roms/nes/plumOS RGDS Test.nes"
-    fi
     sync
     touch "$journal/ready"
     sync

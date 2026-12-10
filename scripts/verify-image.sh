@@ -78,9 +78,9 @@ if [ -f "$runtime" ]; then
                 test_archive_files=/tmp/rgds-update-files
                 unsquashfs -ll "$archive" > "$test_archive_files"
             fi
-            if grep -E '/standalone/pocket-native/(games(/|$)|rom-fingerprints$)|/standalone/pocket-native/.*/title\.so$' \
+            if grep -E '/standalone/(pocket-native/(games(/|$)|rom-fingerprints$|.*/title\.so$)|azahar/aarch64(/|$))' \
                 "$test_archive_files"; then
-                echo 'Public runtime contains a Pocket Native test profile or converted game' >&2
+                echo 'Public runtime contains a title-specific 3DS test profile' >&2
                 exit 1
             fi
         done
@@ -102,12 +102,13 @@ assert "rk3566" not in Path("/tmp/rgds-systems.json").read_text().lower()
 print(f"Emulator catalog checked: {len(systems)} systems, {sum(len(x['launch_profiles']) for x in systems)} profiles.")
 CATALOG
 fi
-install -Dm644 /mnt/system/usr/lib/plumos-rgds/rgds-probe.nes /usr/lib/plumos-rgds/rgds-probe.nes
+test ! -e /mnt/system/usr/lib/plumos-rgds/rgds-probe.nes
 
 provision=/mnt/system/usr/lib/plumos-rgds/provision
 "$provision" "$disk" /mnt/user /mnt/storage/plumos-rgds
 test "$(blkid -p -s LABEL -o value "${disk}p5")" = PLUMOS
-cmp "/mnt/user/Roms/nes/plumOS RGDS Test.nes" /usr/lib/plumos-rgds/rgds-probe.nes
+test -d /mnt/user/Roms/nes
+test -z "$(find /mnt/user/Roms -type f -print -quit)"
 test -d /mnt/user/BIOS
 test -d /mnt/user/Images
 test -f /mnt/storage/plumos-rgds/provision/ready
@@ -154,7 +155,7 @@ mkdir -p "$PLUMOS_RUNTIME_ROOT"
 "$boot" --prepare
 test "$(cat "$mounted/VERSION")" = "$version"
 "$PLUMOS_ROOT/bin/plumos-text-ui" top --refresh > /run/rgds-fe-top
-grep -q 'NES' /run/rgds-fe-top
+grep -q '2048' /run/rgds-fe-top
 updater=$PLUMOS_ROOT/bin/plumos-system-update
 inbox=$PLUMOS_USERDATA_ROOT/Updates
 bundle=$inbox/plumOS-RGDS-runtime

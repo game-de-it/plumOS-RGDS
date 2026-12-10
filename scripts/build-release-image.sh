@@ -47,6 +47,7 @@ install -d "$work/root/usr/libexec"
 ln -sfn /storage/plumos-rgds/frontend/share/rgds-network/libexec/samba "$work/root/usr/libexec/samba"
 sed -i "s/^VERSION_ID=.*/VERSION_ID=$version/" "$work/root/etc/os-release"
 payload=$work/root/usr/lib/plumos-rgds
+rm -f "$payload/rgds-probe.nes"
 printf '%s\n' "$version" > "$payload/frontend/VERSION"
 cc -O2 -Wall -Wextra -Werror /project/scripts/clear-lower-logo.c $(pkg-config --cflags --libs libdrm) \
     -o "$payload/clear-lower-logo"

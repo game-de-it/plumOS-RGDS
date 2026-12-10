@@ -12,3 +12,7 @@ if [ -d "$pocket_native" ]; then
     rm -rf -- "$pocket_native/games" "$pocket_native/rom-fingerprints"
     test -z "$(find "$pocket_native" -name title.so -o -name vertex.txt -o -name shaders.txt)"
 fi
+
+# The measured Azahar profile contains translated code and guest instructions
+# recorded from a developer ROM. The general Azahar launcher works without it.
+rm -rf -- "$runtime/emulator/standalone/azahar/aarch64"
