@@ -1,0 +1,129 @@
+--- a/plumos_controller_ui.c
++++ b/plumos_controller_ui.c
+@@ -11804,6 +11804,7 @@
+
+ static void open_core_select_screen(struct ui_state *ui, const char *system_id,
+                                     const char *relative_path) {
++  reset_marquee(ui);
+   ui->core_back_screen = ui->screen;
+   ui->screen = SCREEN_CORE_SELECT;
+   ui->core_menu_cursor = CORE_MENU_ROW_PROFILE;
+@@ -14806,18 +14807,22 @@
+     }
+     if (action == ACTION_UP) {
+       move_core_menu_cursor(ui, -1);
++      reset_marquee(ui);
+       return;
+     }
+     if (action == ACTION_DOWN) {
+       move_core_menu_cursor(ui, 1);
++      reset_marquee(ui);
+       return;
+     }
+     if (action == ACTION_LEFT) {
+       cycle_core_menu_current_row(ui, -1);
++      reset_marquee(ui);
+       return;
+     }
+     if (action == ACTION_RIGHT) {
+       cycle_core_menu_current_row(ui, 1);
++      reset_marquee(ui);
+       return;
+     }
+     if (action == ACTION_A) {
+@@ -16232,9 +16237,22 @@
+   }
+ }
+
++static int ui_core_menu_marquee_active(const struct ui_state *ui) {
++#ifdef PLUMOS_ENABLE_FBDEV_RENDERER
++  return ui->screen == SCREEN_CORE_SELECT && ui->renderer_fbdev &&
++         ui->renderer_active && ui->fbdev_renderer.core_marquee_active;
++#else
++  (void)ui;
++  return 0;
++#endif
++}
++
+ static int ui_needs_periodic_refresh(const struct ui_state *ui) {
+   if (!ui) {
+     return 0;
++  }
++  if (ui_core_menu_marquee_active(ui)) {
++    return 1;
+   }
+   if (ui_renderer_fbdev_only(ui)) {
+     if (ui->top_transition_active) {
+@@ -16279,6 +16297,9 @@
+ static int ui_periodic_refresh_interval_ms(const struct ui_state *ui) {
+   if (!ui) {
+     return 0;
++  }
++  if (ui_core_menu_marquee_active(ui)) {
++    return 33;
+   }
+   if (ui_renderer_fbdev_only(ui)) {
+     if (ui->top_transition_active) {
+--- a/plumos_fbdev_renderer.h
++++ b/plumos_fbdev_renderer.h
+@@ -147,6 +147,7 @@
+   long visible_offset;
+   long frame_bytes;
+   long long marquee_focus_ms;
++  int core_marquee_active;
+   uint32_t visible_yoffset;
+   uint32_t draw_yoffset;
+   int double_buffer;
+@@ -4116,6 +4117,7 @@
+   const char *footer2;
+   const char *wifi_password;
+
++  r->core_marquee_active = 0;
+   memset(selected, 0, sizeof(selected));
+   plumos_fbdev_screen_title(title, sizeof(title), lines, line_count);
+   rom_list_page = plumos_fbdev_title_is_rom_list(title);
+@@ -4188,7 +4190,7 @@
+           name_x, y, entry_scale, w - 8, fg);
+     } else if (settings_page) {
+       char setting_label[160];
+-      char setting_control[80];
++      char setting_control[PLUMOS_FBDEV_RENDER_LINE_MAX];
+       int control_width;
+       int control_x;
+
+@@ -4203,8 +4205,33 @@
+         }
+         plumos_fbdev_draw_text(r, name_x, y, setting_label, entry_scale, fg,
+                                control_x - cell_width);
+-        plumos_fbdev_draw_text(r, control_x, y, setting_control, entry_scale, fg,
+-                               right_x);
++        size_t length = strlen(setting_control);
++        if (core_settings_page && control_width > right_x - control_x &&
++            length >= 4 && strncmp(setting_control, "< ", 2) == 0 &&
++            strcmp(setting_control + length - 2, " >") == 0 &&
++            right_x - control_x > 4 * cell_width) {
++          int value_x = control_x + 2 * cell_width;
++          int value_right = right_x - 2 * cell_width;
++          int scroll_px = 0;
++
++          /* Keep both arrows stationary and clip the moving value between them. */
++          setting_control[length - 2] = '\0';
++          if (selected[i]) {
++            r->core_marquee_active = 1;
++            scroll_px = plumos_fbdev_marquee_offset(
++                r, control_width - 4 * cell_width, value_right - value_x,
++                cell_width / 2);
++          }
++          plumos_fbdev_draw_text(r, control_x, y, "<", entry_scale, fg, right_x);
++          plumos_fbdev_draw_text_clipped(
++              r, value_x - scroll_px, y, setting_control + 2, entry_scale, 0,
++              value_x, value_right, fg);
++          plumos_fbdev_draw_text(r, right_x - cell_width, y, ">", entry_scale,
++                                 fg, right_x);
++        } else {
++          plumos_fbdev_draw_text(r, control_x, y, setting_control, entry_scale,
++                                 fg, right_x);
++        }
+       } else {
+         plumos_fbdev_draw_text(r, name_x, y, items[i], entry_scale, fg, w - 8);
+       }

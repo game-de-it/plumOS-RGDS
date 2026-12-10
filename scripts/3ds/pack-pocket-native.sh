@@ -43,6 +43,7 @@ bash "$project/scripts/menu/ftp/fetch.sh" "$ftp"
     cp -a /reference/frontend /tmp/frontend
     python3 /project-scripts/rgds-render.patch.py /tmp/frontend
     python3 /project-scripts/menu/patch-frontend.py /tmp/frontend
+    patch -d /tmp/frontend -p1 < /project-scripts/menu/core-menu-marquee.patch
     cc -std=gnu99 -D_GNU_SOURCE -O2 -DPLUMOS_ENABLE_FBDEV_RENDERER=1 \
         -DPLUMOS_FBDEV_ENABLE_DRM=1 -DPLUMOS_FBDEV_ENABLE_PNG=1 -DPLUMOS_FBDEV_ENABLE_FREETYPE=1 \
         $(pkg-config --cflags libpng freetype2 libdrm) /tmp/frontend/plumos_controller_ui.c \
