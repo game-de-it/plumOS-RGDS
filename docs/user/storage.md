@@ -37,7 +37,7 @@ YabaSanshiro-Pirry uses `config/standalone/yabasanshiro-pirry/home/.yabasanshiro
 
 ### PPSSPP
 
-PSP games and the PPSSPP entry under Apps default to 2.0 with MaliSX2. The game list's `SELECT → CORES` menu lets you choose a version and renderer. The paths below are relative to the frontend directory.
+PSP games default to 2.0 with MaliSX2. The game list's `SELECT → CORES` menu lets you choose a version and renderer. Apps has separate entries for 2.0 and 1.20.4. The paths below are relative to the frontend directory.
 
 | Data | Location |
 | --- | --- |

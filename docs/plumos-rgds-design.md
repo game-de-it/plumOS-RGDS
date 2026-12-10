@@ -162,7 +162,7 @@ plumOSの復旧手段は、plumOSの検証済みイメージを予備SDに書き
 
 ## STARTメニューと保守
 
-通常起動のFEは、UI Settings、System Settings、Network Settings、Performance Settings、Apps、Help、Reboot、Shutdownを表示する。AppsにはScraping、File Manager、Music Player、RetroArch、Pyxel Setup、PortMaster、Update PortMaster、Game Gear、PPSSPPを登録する。PSPの既定起動とAppsのPPSSPPメニューには、どちらもPPSSPP 2.0のMaliSX2 Vulkan経路を使う。2.0と1.20.4の設定・ステートは版ごとの領域に置き、ゲーム内セーブは共有する。 [PPSSPPの保存先](user/storage.ja.md#ppsspp)
+通常起動のFEは、UI Settings、System Settings、Network Settings、Performance Settings、Apps、Help、Reboot、Shutdownを表示する。AppsにはScraping、File Manager、Music Player、RetroArch、Pyxel Setup、PortMaster、Update PortMaster、Game Gear、PPSSPP 2.0、PPSSPP 1.20.4を登録する。AppsのPPSSPPは選んだ版をMaliSX2で単独起動し、PSPゲーム一覧の既定は2.0 MaliSX2とする。2.0と1.20.4の設定・ステートは版ごとの領域に置き、ゲーム内セーブは共有する。 [PPSSPPの保存先](user/storage.ja.md#ppsspp)
 
 音量の1段階をRK817 DACのALSA知覚音量5%に割り当てる。Brightnessは上下2つのバックライトを同じ段階で設定する。Lumination、Contrast、Color Temp、Saturationは各DSIコネクターのDRMプロパティへ反映する。Lid SuspendはRGDSカーネルのホールセンサーで開状態から閉状態への遷移を検出して、Linuxのサスペンドを要求する。
 

@@ -19,7 +19,7 @@ FEの **PSP** でゲームを選ぶと、既定では **PPSSPP 2.0 MaliSX2** で
 
 ## AppsからPPSSPPを開く
 
-FEで **START → Apps → PPSSPP** を選ぶと、**PPSSPP 2.0 MaliSX2** のメインメニューが開きます。ここからPPSSPPの設定を開いたり、PPSSPP内の一覧からゲームを選んだりできます。
+FEの **START → Apps** には **PPSSPP 2.0** と **PPSSPP 1.20.4** が別々に並びます。開きたい版を選ぶと、MaliSX2でその版のメインメニューが開きます。ここからPPSSPPの設定を開いたり、PPSSPP内の一覧からゲームを選んだりできます。
 
 ## 画面と音声
 

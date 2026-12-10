@@ -37,7 +37,7 @@ YabaSanshiro-PirryはFEの `config/standalone/yabasanshiro-pirry/home/.yabasansh
 
 ### PPSSPP
 
-PSPのゲームとAppsのPPSSPPは、既定で2.0のMaliSX2で起動します。ゲーム一覧の `SELECT → CORES` で版と描画方式を選べます。以下はFEのディレクトリを基準とした保存先です。
+PSPのゲームは、既定で2.0のMaliSX2で起動します。ゲーム一覧の `SELECT → CORES` で版と描画方式を選べます。Appsでは2.0と1.20.4を別々に起動できます。以下はFEのディレクトリを基準とした保存先です。
 
 | データ | 保存先 |
 | --- | --- |

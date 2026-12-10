@@ -19,7 +19,7 @@ Games launched from **PSP** in the frontend use **PPSSPP 2.0 MaliSX2** by defaul
 
 ## Opening PPSSPP from Apps
 
-In the frontend, choose **START → Apps → PPSSPP** to open the **PPSSPP 2.0 MaliSX2** main menu. From there, you can open PPSSPP settings or choose a game from PPSSPP's own list.
+The frontend's **START → Apps** menu lists **PPSSPP 2.0** and **PPSSPP 1.20.4** separately. Select a version to open its main menu using MaliSX2. From there, you can open PPSSPP settings or choose a game from PPSSPP's own list.
 
 ## Display and audio
 

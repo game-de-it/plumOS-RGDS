@@ -28,7 +28,21 @@ catalog.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n")
 
 apps = config / "apps.json"
 document = json.loads(apps.read_text())
-ppsspp = next(app for app in document["apps"] if app["id"] == "ppsspp")
-ppsspp_id = defaults["psp"].split(":", 1)[1]
-ppsspp["launch_profile"] = f"shell:$PLUMOS_ROOT/bin/plumos-standalone-launch {ppsspp_id} --menu"
+entries = [app for app in document["apps"] if app["id"] != "ppsspp1204"]
+index = next(i for i, app in enumerate(entries) if app["id"] == "ppsspp")
+legacy = {
+    **entries[index],
+    "display_name": "PPSSPP 1.20.4",
+    "launch_profile": "shell:$PLUMOS_ROOT/bin/plumos-standalone-launch ppsspp --menu",
+}
+if defaults["psp"] == "standalone:ppsspp20":
+    entries[index] = {
+        **entries[index],
+        "display_name": "PPSSPP 2.0",
+        "launch_profile": "shell:$PLUMOS_ROOT/bin/plumos-standalone-launch ppsspp20 --menu",
+    }
+    entries.insert(index + 1, {**legacy, "id": "ppsspp1204"})
+else:
+    entries[index] = legacy
+document["apps"] = entries
 apps.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n")
