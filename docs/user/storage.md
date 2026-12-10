@@ -45,4 +45,6 @@ PSP games and the PPSSPP entry under Apps default to 2.0 with MaliSX2. The game 
 | 2.0 save states and settings | `PPSSPP_STATE/` and `SYSTEM/` under `state/standalone/ppsspp-2.0/config/ppsspp/PSP/` |
 | 1.20.4 save states and settings | `PPSSPP_STATE/` and `SYSTEM/` under `config/standalone/ppsspp/ppsspp/PSP/` |
 
+Runtime updates leave 1.20.4 save states in their original folder. To resume from an earlier state with the version that created it, choose a **PPSSPP 1.20.4** profile under **SELECT → CORES** in the game list. Both versions can load your in-game saves.
+
 [Transfer files over SFTP or ADB](network.md)

@@ -45,4 +45,6 @@ PSPのゲームとAppsのPPSSPPは、既定で2.0のMaliSX2で起動します。
 | 2.0のステートと設定 | `state/standalone/ppsspp-2.0/config/ppsspp/PSP/` の `PPSSPP_STATE/` と `SYSTEM/` |
 | 1.20.4のステートと設定 | `config/standalone/ppsspp/ppsspp/PSP/` の `PPSSPP_STATE/` と `SYSTEM/` |
 
+通常のランタイム更新では、1.20.4のステートを2.0用のフォルダへ自動コピーしません。以前のステートから確実に再開したい場合は、ゲーム一覧の **SELECT → CORES** で **PPSSPP 1.20.4** の起動経路を選びます。ゲーム内の通常セーブは、どちらの版からも読み込めます。
+
 [SFTP・ADBの使い方](network.ja.md)

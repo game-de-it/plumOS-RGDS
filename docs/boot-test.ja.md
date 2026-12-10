@@ -20,7 +20,7 @@ adb shell 'cat /tmp/plumos-fe-ready; tail -n 45 /storage/plumos-rgds/logs/fronte
 adb shell 'tail -n 45 /run/plumos-rgds/adb.log'
 ```
 
-初回はplumOSのPID 1、PLUMOSの作成、USB ADB、FEからのゲーム起動と終了を確認します。PSPの既定は `SA: PPSSPP-MALISX2` で、コア選択からOpenGL ES版も起動できます。Nintendo DSの既定は `test54` から `SA: DSPERATE-MALISX2` です。DSの上画面を上LCD、タッチ画面を下LCDに表示します。下LCDのタッチとRGボタンから開くメニューの操作も確認項目に含めます。
+初回はplumOSのPID 1、PLUMOSの作成、USB ADB、FEからのゲーム起動と終了を確認します。PSPの既定は `SA: PPSSPP 2.0 MaliSX2` です。コア選択には2.0 OpenGL ESと、1.20.4のMaliSX2・OpenGL ESも表示されます。Nintendo DSの既定は `test54` から `SA: DSPERATE-MALISX2` です。DSの上画面を上LCD、タッチ画面を下LCDに表示します。下LCDのタッチとRGボタンから開くメニューの操作も確認項目に含めます。
 
 test7ではNintendo DSのゲームにカーソルを合わせてSELECTを押し、コア欄を左右に切り替えると `SA: DRASTIC64` または `SA: DSPERATE` を選べます。Bでゲーム一覧に戻り、Aで起動します。終了はSELECT＋STARTの同時押しです。DraStic 64ビット版では約0.5秒押し続けます。
 
@@ -93,6 +93,12 @@ RGDS実機では、配布候補IMGを書き込んだ予備SDから起動し、Sy
 公開前の内容検査で、Pocket Nativeにタイトル別の開発用プロファイルが残っていることを確認した。公開用のv0.1.0 IMGと検証用のv0.1.1更新パッケージを再作成し、試験に使ったROM由来の頂点シェーダーデータとROM照合表を除去した。配布IMGの利用者領域は初回起動時に生成され、検証用NES ROMはリポジトリのスクリプトから生成したものを同梱する。上の実機試験は再梱包前の組み合わせを対象とする。初回リリースの添付ファイルはgzip圧縮IMGと、その圧縮IMGのSHA-256チェックサム。生のIMGと更新試験のファイルはローカルで検証用に保管する。
 
 再作成したv0.1.0のIMG複製でも、初回セットアップ、再署名したv0.1.1の適用、破損時の旧版起動、v0.1.0への復旧、検証用ROMとステートの保持を確認した。IMGとランタイムを展開して調べた範囲で、手元のROM・セーブ、開発機のパスやホスト名、個人のネットワーク設定、秘密鍵の混入は見つからなかった。作業ツリーとGitの全参照・履歴も確認し、公開予定のコミットの著者・コミッターは `game-de-it` とGitHubのnoreplyメールアドレスだった。
+
+### PPSSPP 2.0の実機確認
+
+RG DSで『鉄拳6』の1.20.4ステートのコピーを使い、2.0のMaliSX2とOpenGL ESで対戦場面に復帰できることを確認しました。MaliSX2はFEの既定から起動し、RGメニューからスロット1を読み込みました。両描画方式でALSAのPCMが `RUNNING` になりました。聴感上の音飛びは未確認です。Appsから開くPPSSPPも2.0 MaliSX2で起動し、元のステートのSHA-256は試験前後で一致しました。
+
+FEのコア設定では `PPSSPP 1.20.4 OpenGL ES` の末尾まで横スクロールすることを確認しました。左右の矢印と表示枠に収まる値は静止します。
 
 ### MAME 2010の実機確認
 

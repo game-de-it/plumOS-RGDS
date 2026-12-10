@@ -5,12 +5,17 @@
 | Control | Action |
 | --- | --- |
 | START in the frontend | Opens the main menu for system, network, apps, reboot, and shutdown. |
+| SELECT in the game list | Opens the core settings for the highlighted game. |
 | RG button in a game | Opens the emulator menu on supported launch paths. |
 | SELECT + START in a game | Exits on supported launch paths. Hold the chord briefly for DraStic 64. |
 | Volume buttons | Change the internal audio output level. |
 | START + D-pad Left/Right | Adjusts the display brightness. |
 | Short press on the button to the right of the R mark | Shows or hides the lower-screen control panel, including during supported dual-screen games. |
 | Long press on that control button | Turns the lower backlight off. Press again to wake it. The lower display lights up after a reboot. |
+
+## PSP
+
+The PSP game list and **START → Apps → PPSSPP** default to **PPSSPP 2.0 MaliSX2**. To change the version or renderer for a game, press **SELECT** in the game list and use D-pad Left/Right on the **CORES** row. The other choices are 2.0 OpenGL ES, 1.20.4 MaliSX2, and 1.20.4 OpenGL ES. If the selected name is too wide, it scrolls after a short pause. [Games and saves](storage.md#ppsspp)
 
 ## Display and audio
 
