@@ -13,9 +13,13 @@
 | Short press on the button to the right of the R mark | Shows or hides the lower-screen control panel, including during supported dual-screen games. |
 | Long press on that control button | Turns the lower backlight off. Press again to wake it. The lower display lights up after a reboot. |
 
-## PSP
+## Launching from the PSP game list
 
-The PSP game list and **START → Apps → PPSSPP** default to **PPSSPP 2.0 MaliSX2**. To change the version or renderer for a game, press **SELECT** in the game list and use D-pad Left/Right on the **CORES** row. The other choices are 2.0 OpenGL ES, 1.20.4 MaliSX2, and 1.20.4 OpenGL ES. If the selected name is too wide, it scrolls after a short pause. [Games and saves](storage.md#ppsspp)
+Games launched from **PSP** in the frontend use **PPSSPP 2.0 MaliSX2** by default. To change the version or renderer for a game, press **SELECT** in the game list and use D-pad Left/Right on the **CORES** row. The other choices are 2.0 OpenGL ES, 1.20.4 MaliSX2, and 1.20.4 OpenGL ES. If the selected name is too wide, it scrolls after a short pause. [Games and saves](storage.md#ppsspp)
+
+## Opening PPSSPP from Apps
+
+In the frontend, choose **START → Apps → PPSSPP** to open the **PPSSPP 2.0 MaliSX2** main menu. From there, you can open PPSSPP settings or choose a game from PPSSPP's own list.
 
 ## Display and audio
 
