@@ -26,11 +26,17 @@ bash "$project/scripts/saturn/build-pirry-rgds.sh" "$reference" "$output/inputs/
 docker build --platform linux/arm64 --tag "$builder" - < "$project/scripts/Dockerfile"
 bash "$project/scripts/menu/prepare-inputs.sh" "$project" "$stock"
 bash "$project/scripts/3ds/prepare-inputs.sh" "$project" "$retroarch"
+ppsspp20=${PLUMOS_PPSSPP20_BUILD:-$output/inputs/ppsspp-2.0/runtime}
+if [ -z "${PLUMOS_PPSSPP20_BUILD:-}" ] && [ ! -s "$ppsspp20/SHA256SUMS" ]; then
+    "$reference/prototype/emulators/build-ppsspp-2.0.sh" "${ppsspp20%/runtime}"
+fi
+test -s "$ppsspp20/SHA256SUMS"
 docker run --rm --network none --platform linux/arm64 \
     -v "$project:/project:ro" -v "$output:/out" \
     -v "$stock:/stock.img.gz:ro" -v "$image:/reference.img:ro" \
     -v "$pico:/reference-pico:ro" -v "$source:/reference-fe:ro" -v "$assets:/reference-assets:ro" \
     -v "$source/../services:/reference-services:ro" \
     -v "$retroarch:/reference-retroarch:ro" \
+    -v "$ppsspp20:/ppsspp20:ro" \
     -v "$reference/prototype/boot-system/power.c:/power.c:ro" \
     "$builder" bash /project/scripts/build-in-container.sh

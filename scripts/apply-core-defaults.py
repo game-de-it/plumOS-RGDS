@@ -10,6 +10,9 @@ defaults = {
     "psp": "standalone:ppsspp",
     "saturn": "standalone:yabasanshiro-pirry",
 }
+psp = Path(sys.argv[1]) / "emulator/standalone/ppsspp-2.0/bin/PPSSPPSDL"
+if psp.is_file():
+    defaults["psp"] = "standalone:ppsspp20"
 config = Path(sys.argv[1]) / "config/frontend"
 catalog = config / "systems.json"
 document = json.loads(catalog.read_text())
@@ -26,5 +29,6 @@ catalog.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n")
 apps = config / "apps.json"
 document = json.loads(apps.read_text())
 ppsspp = next(app for app in document["apps"] if app["id"] == "ppsspp")
-ppsspp["launch_profile"] = "shell:$PLUMOS_ROOT/bin/plumos-standalone-launch ppsspp --menu"
+ppsspp_id = defaults["psp"].split(":", 1)[1]
+ppsspp["launch_profile"] = f"shell:$PLUMOS_ROOT/bin/plumos-standalone-launch {ppsspp_id} --menu"
 apps.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n")

@@ -37,4 +37,12 @@ YabaSanshiro-Pirry uses `config/standalone/yabasanshiro-pirry/home/.yabasanshiro
 
 ### PPSSPP
 
-Back up the entire `PSP/` data directory for the selected PPSSPP launcher under the frontend's `config/standalone/ppsspp/` tree. The relevant subfolders include `SAVEDATA/`, `PPSSPP_STATE/`, and `SYSTEM/`. [Transfer files over SFTP or ADB](network.md)
+PSP games and the PPSSPP entry under Apps default to 2.0 with MaliSX2. The game list's `SELECT → CORES` menu lets you choose a version and renderer. The paths below are relative to the frontend directory.
+
+| Data | Location |
+| --- | --- |
+| In-game saves shared by both versions | `config/standalone/ppsspp/ppsspp/PSP/SAVEDATA/` |
+| 2.0 save states and settings | `PPSSPP_STATE/` and `SYSTEM/` under `state/standalone/ppsspp-2.0/config/ppsspp/PSP/` |
+| 1.20.4 save states and settings | `PPSSPP_STATE/` and `SYSTEM/` under `config/standalone/ppsspp/ppsspp/PSP/` |
+
+[Transfer files over SFTP or ADB](network.md)

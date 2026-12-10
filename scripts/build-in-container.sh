@@ -81,6 +81,7 @@ mkdir "$work/source"
 cp -a /reference-fe/. "$work/source/"
 python3 /project/scripts/rgds-render.patch.py "$work/source"
 python3 /project/scripts/menu/patch-frontend.py "$work/source"
+python3 /project/scripts/ppsspp/label-frontend.py "$work/source"
 flags=(-std=gnu99 -D_GNU_SOURCE -O2 -DPLUMOS_ENABLE_FBDEV_RENDERER=1
     -DPLUMOS_FBDEV_ENABLE_DRM=1 -DPLUMOS_FBDEV_ENABLE_PNG=1 -DPLUMOS_FBDEV_ENABLE_FREETYPE=1)
 read -r -a cflags <<< "$(pkg-config --cflags libpng freetype2 libdrm)"

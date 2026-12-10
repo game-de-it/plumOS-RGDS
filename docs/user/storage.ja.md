@@ -37,4 +37,12 @@ YabaSanshiro-PirryはFEの `config/standalone/yabasanshiro-pirry/home/.yabasansh
 
 ### PPSSPP
 
-FEの `config/standalone/ppsspp/` 以下で、選択した起動経路の `PSP/` ディレクトリ全体を保管します。ゲーム内セーブは `SAVEDATA/`、ステートは `PPSSPP_STATE/`、設定は `SYSTEM/` にあります。[SFTP・ADBの使い方](network.ja.md)
+PSPのゲームとAppsのPPSSPPは、既定で2.0のMaliSX2で起動します。ゲーム一覧の `SELECT → CORES` で版と描画方式を選べます。以下はFEのディレクトリを基準とした保存先です。
+
+| データ | 保存先 |
+| --- | --- |
+| ゲーム内セーブ（両版共通） | `config/standalone/ppsspp/ppsspp/PSP/SAVEDATA/` |
+| 2.0のステートと設定 | `state/standalone/ppsspp-2.0/config/ppsspp/PSP/` の `PPSSPP_STATE/` と `SYSTEM/` |
+| 1.20.4のステートと設定 | `config/standalone/ppsspp/ppsspp/PSP/` の `PPSSPP_STATE/` と `SYSTEM/` |
+
+[SFTP・ADBの使い方](network.ja.md)

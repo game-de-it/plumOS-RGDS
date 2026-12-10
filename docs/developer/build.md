@@ -6,6 +6,8 @@
 
 Use a host with Docker capable of running Linux/ARM64 containers. The full build expects the official RG DS Linux IMG and a prepared plumOS-RK3566 reference workspace. Check [the build entry point](../../scripts/build-image.sh) for the expected reference image, frontend sources and splash assets, PicoArch, and RetroArch paths. Those inputs must already exist in the reference workspace.
 
+The full build uses the RK3566 recipe for PPSSPP 2.0. To reuse a verified build, point `PLUMOS_PPSSPP20_BUILD` to the recipe's `runtime/` output directory.
+
 ## Build
 
 ```bash

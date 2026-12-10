@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+
+root=${PLUMOS_ROOT:?}
+runtime=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+profile=${PLUMOS_PPSSPP20_PROFILE:-$root/state/standalone/ppsspp-2.0}
+run_root=${PLUMOS_RUNTIME_ROOT:-/run/plumos-rgds}
+vendor=$root/emulator/lib
+vulkan=$root/emulator/standalone/ppsspp/vulkan
+
+backend=vulkan
+graphics=vulkan
+if [ "${1:-}" = --gles ]; then
+    backend=gles2
+    graphics=gles2.0
+    shift
+fi
+
+mkdir -p "$profile/home" "$profile/config" "$profile/data" "$profile/cache"
+export HOME="$profile/home" XDG_CONFIG_HOME="$profile/config"
+export XDG_DATA_HOME="$profile/data" XDG_CACHE_HOME="$profile/cache"
+export PLUMOS_PPSSPP_BACKEND="$backend"
+export SDL_VIDEO_DRIVER=kmsdrm SDL_KMSDRM_DEVICE_INDEX=0 SDL_KMSDRM_ATOMIC=0
+export SDL_AUDIO_DRIVER=alsa SDL_AUDIO_ALSA_DEFAULT_PLAYBACK_DEVICE=${PLUMOS_ALSA_DEVICE:-plumos_output}
+export ALSA_CONFIG_PATH="$run_root/audio/asound.conf"
+export SDL_GAMECONTROLLERCONFIG='1900b655010000000100000000010000,RGDS,a:b0,b:b1,x:b3,y:b2,leftshoulder:b4,rightshoulder:b5,back:b6,start:b7,guide:b8,leftstick:b9,lefttrigger:b10,righttrigger:b11,rightstick:b12,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,leftx:a0,lefty:a1,rightx:a2,righty:a3,platform:Linux,'
+
+unset LD_PRELOAD VK_DRIVER_FILES VK_ICD_FILENAMES VK_ADD_DRIVER_FILES SDL_EGL_LIBRARY SDL_OPENGL_LIBRARY
+if [ "$backend" = gles2 ]; then
+    export LD_LIBRARY_PATH="$runtime/lib:$vendor:/usr/lib"
+    export LD_PRELOAD="$vendor/libmali.so.1"
+    export SDL_EGL_LIBRARY="$vendor/libmali.so.1" SDL_OPENGL_LIBRARY="$vendor/libmali.so.1"
+else
+    export LD_LIBRARY_PATH="$vulkan:$runtime/lib:$vendor:/usr/lib/aarch64-linux-gnu:/usr/lib"
+    export LD_PRELOAD="$vendor/libgbm.so.1"
+    export VK_DRIVER_FILES="$vulkan/malisx2_icd.json" VK_ICD_FILENAMES="$vulkan/malisx2_icd.json"
+fi
+
+cd "$runtime"
+exec ./bin/PPSSPPSDL --fullscreen --graphics="$graphics" "$@"

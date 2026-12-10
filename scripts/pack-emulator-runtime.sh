@@ -54,6 +54,7 @@ install -m644 "$work/vemulator/COPYING" "$target/licenses/vemulator-LICENSE"
 # The stock DTB reports the native RGDS input device. Build the reference frontend
 # with the corresponding Pyxel profile name used in the installed catalog.
 cp -a "$source/." "$work/source"
+python3 "$project/scripts/ppsspp/label-frontend.py" "$work/source"
 sed -i 's/strcmp(pyxel_profile, "rk3566")/strcmp(pyxel_profile, "rgds")/' "$work/source/plumos_text_ui.c"
 cc -std=gnu99 -O2 -D_GNU_SOURCE "$work/source/plumos_text_ui.c" -o "$target/bin/plumos-text-ui"
 
@@ -101,6 +102,7 @@ done
 network=/out/inputs/rgds-menu-network
 python3 "$project/scripts/menu/restore-start.py" "$reference" "$target" "$network"
 bash "$project/scripts/menu/install-pyxel-audio.sh" "$target"
+python3 "$project/scripts/ppsspp/install.py" "$target" /ppsspp20
 python3 "$project/scripts/apply-core-defaults.py" "$target"
 python3 "$project/scripts/menu/patch-hardware-keys.py" \
     /reference-services/plumos_bubble_volume_keys.c "$work/hardware-keys.c"

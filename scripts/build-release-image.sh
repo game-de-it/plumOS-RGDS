@@ -60,6 +60,8 @@ python3 /project/scripts/install-mame2010.py "$work/runtime" /mame2010
 python3 /project/scripts/apply-core-defaults.py "$work/runtime"
 sh /project/scripts/install-input-profiles.sh "$work/runtime"
 bash /project/scripts/menu/install-pyxel-audio.sh "$work/runtime"
+test -x "$work/runtime/emulator/standalone/ppsspp-2.0/bin/PPSSPPSDL"
+(cd "$work/runtime/emulator/standalone/ppsspp-2.0" && sha256sum -c SHA256SUMS)
 python3 /project/scripts/menu/patch-update-help.py "$work/runtime"
 install -m 755 /project/scripts/menu/runtime/plumos-system-update "$work/runtime/bin/plumos-system-update"
 if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
