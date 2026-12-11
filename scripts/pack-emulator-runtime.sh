@@ -33,6 +33,9 @@ install -m644 "$project/VERSION" "$target/VERSION"
 mkdir "$work/retroarch" "$work/numero"
 # Keep the configured reference build in an isolated tree for the RGDS DRM path.
 rsync -a --exclude=.git "$retroarch_source/" "$work/retroarch/"
+python3 "$project/scripts/retroarch/patch-rg-menu.py" "$work/retroarch"
+make -C "$work/retroarch" -j8
+install -m755 "$work/retroarch/retroarch" "$target/bin/retroarch"
 python3 "$project/scripts/patch-retroarch-rgds.py" "$work/retroarch"
 make -C "$work/retroarch" -j8
 install -m755 "$work/retroarch/retroarch" "$target/bin/retroarch-rgds"
@@ -82,6 +85,7 @@ cc -O2 -Wall -Wextra -Werror $(pkg-config --cflags libdrm) \
     "$project/scripts/nds/drastic-rgds-runner.c" $(pkg-config --libs libdrm) \
     -o "$target/emulator/standalone/drastic/runner-rgds"
 python3 "$project/scripts/menu/install.py" "$target"
+python3 "$project/scripts/retroarch/install-hotkey-policy.py" "$target"
 python3 "$project/scripts/nds/install-rgds-controls.py" "$target"
 sh "$project/scripts/install-input-profiles.sh" "$target"
 install -m644 "$project/scripts/saturn/rgds-input.xml" "$target/factory-defaults/standalone/yabasanshiro/"
@@ -113,6 +117,7 @@ cc -O2 -Wall -Wextra -Werror $(pkg-config --cflags freetype2 libdrm) \
     "$project/scripts/menu/control-panel.c" $(pkg-config --libs freetype2 libdrm) \
     -o "$target/bin/plumos-control-panel"
 python3 "$project/scripts/3ds/install.py" "$target" /out/inputs/azahar
+install -m755 /out/inputs/azahar/retroarch-vulkan "$target/bin/retroarch-vulkan"
 python3 "$project/scripts/3ds/install-native.py" "$target" /out/inputs/azahar
 
 for launcher in "$target"/bin/*launch "$target/bin/plumos-audio-output"; do

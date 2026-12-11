@@ -22,7 +22,9 @@ bash "$project/scripts/menu/ftp/fetch.sh" "$ftp"
 emulator_mount=()
 if [ -n "$emulators" ]; then
     emulators=$(cd "$emulators" && pwd)
-    for binary in retroarch-rgds azahar-rgds pocket-native; do test -x "$emulators/$binary"; done
+    for binary in retroarch retroarch-rgds retroarch-vulkan retroarch-vulkan-3ds azahar-rgds pocket-native; do
+        test -x "$emulators/$binary"
+    done
     emulator_mount=(-v "$emulators:/release-emulators:ro")
 fi
 docker run --rm -i --privileged --platform linux/arm64 --network none \
@@ -62,7 +64,9 @@ cc -O2 -Wall -Wextra -Werror /project/scripts/clear-lower-logo.c $(pkg-config --
 test "$(unsquashfs -cat /release-runtime.squashfs RUNTIME_ABI)" = rgds-plumos-v1
 unsquashfs -no-progress -processors 4 -d "$work/runtime" /release-runtime.squashfs
 if [ -d /release-emulators ]; then
-    install -m755 /release-emulators/retroarch-rgds "$work/runtime/bin/retroarch-rgds"
+    for binary in retroarch retroarch-rgds retroarch-vulkan retroarch-vulkan-3ds; do
+        install -m755 "/release-emulators/$binary" "$work/runtime/bin/$binary"
+    done
     install -m755 /release-emulators/azahar-rgds "$work/runtime/emulator/standalone/azahar/azahar-rgds"
     install -m755 /release-emulators/pocket-native "$work/runtime/emulator/standalone/pocket-native/pocket-native"
 fi
@@ -73,6 +77,7 @@ install -m 755 /project/scripts/menu/runtime/plumos-network-services "$work/runt
 python3 /project/scripts/install-mame2010.py "$work/runtime" /mame2010
 python3 /project/scripts/apply-core-defaults.py "$work/runtime"
 python3 /project/scripts/retroarch/install-menu-defaults.py "$work/runtime"
+python3 /project/scripts/retroarch/install-hotkey-policy.py "$work/runtime"
 sh /project/scripts/install-input-profiles.sh "$work/runtime"
 bash /project/scripts/menu/install-pyxel-audio.sh "$work/runtime"
 test -x "$work/runtime/emulator/standalone/ppsspp-2.0/bin/PPSSPPSDL"

@@ -2,11 +2,19 @@
 set -euo pipefail
 source=$1
 destination=$2
+mode=${3:-3ds}
+menu_patch=${RGDS_RETROARCH_MENU_PATCH:-$(cd "$(dirname "$0")" && pwd)/../retroarch/patch-rg-menu.py}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 rsync -a --exclude=.git --exclude=obj-unix --exclude=retroarch --exclude='*.o' "$source/" "$work/"
 cd "$work"
+python3 "$menu_patch" "$work"
+case "$mode" in
+    3ds) graphics=(--disable-opengles --disable-xmb --disable-ozone) ;;
+    vulkan) graphics=(--enable-opengles --enable-egl --enable-xmb --enable-ozone) ;;
+    *) exit 2 ;;
+esac
 python3 - <<'PY'
 from pathlib import Path
 
@@ -33,8 +41,8 @@ path.write_text(source.replace(include, include + "#include <dlfcn.h>\n")
 PY
 ./configure --prefix=/usr \
     --disable-x11 --disable-wayland --disable-opengl --disable-opengl1 \
-    --disable-opengl_core --disable-opengles --enable-kms --enable-plain_drm \
-    --enable-rgui --disable-xmb --disable-ozone --enable-freetype \
+    --disable-opengl_core --enable-kms --enable-plain_drm "${graphics[@]}" \
+    --enable-rgui --enable-freetype \
     --disable-sdl --disable-sdl2 --enable-alsa --enable-udev \
     --disable-pulse --disable-jack --disable-oss --enable-vulkan --enable-vulkan_display \
     --disable-ffmpeg --disable-networking

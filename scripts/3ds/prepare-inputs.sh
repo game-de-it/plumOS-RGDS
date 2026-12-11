@@ -13,9 +13,13 @@ native_key=$(
         native-main.cpp direct-display.inc fps-overlay.inc rgds-controls.h build-kms.sh dual-kms.c |
         shasum -a 256 | cut -d ' ' -f 1
 )
+hotkey_key=$(cat "$project/scripts/3ds/build-retroarch.sh" "$project/scripts/retroarch/patch-rg-menu.py" |
+    shasum -a 256 | cut -d ' ' -f 1)
 mkdir -p "$work" "$target"
 if [ -s "$target/azahar_libretro.so" ] && [ -s "$target/LICENSE" ] &&
-   [ -x "$target/retroarch-vulkan-3ds" ] && [ -s "$target/lib/libplumos-rgds-3ds-kms.so" ] &&
+   [ -x "$target/retroarch-vulkan-3ds" ] && [ -x "$target/retroarch-vulkan" ] &&
+   grep -Fxq "$hotkey_key" "$target/RETROARCH_SOURCE" 2>/dev/null &&
+   [ -s "$target/lib/libplumos-rgds-3ds-kms.so" ] &&
    grep -Fxq "$revision" "$target/SOURCE" 2>/dev/null && [ -x "$target/azahar-rgds" ] &&
    grep -Fxq "$native_key" "$target/NATIVE_SOURCE" 2>/dev/null; then
     exit 0
@@ -30,7 +34,9 @@ docker build --platform linux/arm64 -f "$project/scripts/3ds/Dockerfile" \
     -t plumos-rgds-azahar:bookworm "$project/scripts/3ds"
 docker run --rm --network none --platform linux/arm64 \
     -e PLUMOS_AZAHAR_REVISION="$revision" \
+    -e RGDS_RETROARCH_MENU_PATCH=/retroarch-patches/patch-rg-menu.py -e PLUMOS_RETROARCH_SOURCE="$hotkey_key" \
     -v "$work:/out" -v "$target:/bundle" -v "$project/scripts/3ds:/scripts:ro" \
+    -v "$project/scripts/retroarch:/retroarch-patches:ro" \
     -v "$retroarch:/retroarch-source:ro" \
     plumos-rgds-azahar:bookworm bash -euc '
         if [ ! -s /bundle/azahar_libretro.so ] || [ ! -s /bundle/LICENSE ] ||
@@ -41,8 +47,11 @@ docker run --rm --network none --platform linux/arm64 \
         else
             bash /scripts/build-kms.sh /bundle
         fi
-        if [ ! -x /bundle/retroarch-vulkan-3ds ]; then
+        if [ ! -x /bundle/retroarch-vulkan-3ds ] || [ ! -x /bundle/retroarch-vulkan ] ||
+           ! grep -Fxq "$PLUMOS_RETROARCH_SOURCE" /bundle/RETROARCH_SOURCE 2>/dev/null; then
             bash /scripts/build-retroarch.sh /retroarch-source /bundle/retroarch-vulkan-3ds
+            bash /scripts/build-retroarch.sh /retroarch-source /bundle/retroarch-vulkan vulkan
+            printf "%s\n" "$PLUMOS_RETROARCH_SOURCE" >/bundle/RETROARCH_SOURCE
         fi
         bash /scripts/build-native.sh
     '
