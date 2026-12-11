@@ -29,6 +29,8 @@ Use **Performance Settings → CPU Governor** to set the policy for the selected
 
 The control panel displays CPU, GPU, and memory use, refreshed every two seconds while visible. Tap the upper or lower slider to set the corresponding panel brightness. Both brightness values are saved.
 
-### CRT and LCD shaders in RetroArch
+### RetroArch display and shaders
+
+For standard software-rendered cores, fractional upscaling blends pixel boundaries even with bilinear filtering off. Integer-scaled axes use nearest-neighbor sampling. Press RG by itself to open the Quick Menu when a RetroArch hotkey modifier is configured.
 
 The RetroArch launcher checks `PLUMOS/Shaders/<system-id>.txt`. Put the preset path on one line. For example, `Shaders/sfc.txt` can point at `crt/crt-pi.slangp` when that preset is available. Keep the preset with the shaders and textures it references. Compatibility depends on the selected core and graphics backend.
