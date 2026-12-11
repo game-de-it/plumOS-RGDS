@@ -1,0 +1,105 @@
+#!/bin/sh
+set -eu
+
+policy=$1
+shift
+root=${PLUMOS_ROOT:-/storage/plumos-rgds/frontend}
+runtime=${PLUMOS_RUNTIME_ROOT:-/run/plumos-rgds}
+devfreq=${PLUMOS_DEVFREQ_ROOT:-/sys/class/devfreq}
+state=$runtime/performance
+cpu_control=$root/bin/plumos-cpu-control
+flock=$root/bin/flock
+child=
+
+if [ "$policy" != performance ] && [ ! -d "$state" ]; then
+    exec "$@"
+fi
+
+warn() {
+    printf 'Performance: %s\n' "$*" >&2
+}
+
+restore_floor() {
+    journal=$1
+    node=$2
+    [ -s "$journal" ] || return 0
+    read -r previous applied <"$journal" || return 1
+    read -r current <"$node" || return 1
+    if [ "$current" = "$applied" ]; then
+        printf '%s\n' "$previous" >"$node" || return 1
+    fi
+    rm -f "$journal"
+}
+
+restore() {
+    restore_floor "$state/gpu" "$devfreq/fde60000.gpu/min_freq" || warn 'could not restore GPU clock'
+    restore_floor "$state/dmc" "$devfreq/dmc/min_freq" || warn 'could not restore memory clock'
+    if [ -s "$state/cpu" ]; then
+        "$cpu_control" restore "$state/cpu" || warn 'could not restore CPU governor'
+    fi
+}
+
+raise_floor() {
+    device=$1
+    journal=$2
+    read -r minimum <"$device/min_freq" && read -r maximum <"$device/max_freq" || return 1
+    target=$(awk -v cap="$maximum" '
+        { for (i = 1; i <= NF; i++)
+            if ($i ~ /^[0-9]+$/ && $i > floor && (!cap || $i <= cap)) floor = $i }
+        END { if (floor) print floor }
+    ' "$device/available_frequencies") || return 1
+    [ -n "$target" ] || return 1
+    [ "$target" -gt "$minimum" ] || return 0
+    printf '%s %s\n' "$minimum" "$target" >"$journal.next" &&
+        mv -f "$journal.next" "$journal" &&
+        printf '%s\n' "$target" >"$device/min_freq"
+}
+
+stop() {
+    trap '' HUP INT TERM
+    if [ -n "$child" ]; then
+        kill -TERM "$child" 2>/dev/null || :
+        wait "$child" 2>/dev/null || :
+    fi
+    exit "$1"
+}
+
+mkdir -p "$state"
+exec 9>>"$state/lock"
+"$flock" -n 9 || { warn 'another launch is managing the clocks'; exit 1; }
+restore
+if [ "$policy" != performance ]; then
+    exec "$@" 9>&-
+fi
+
+trap restore EXIT
+trap 'stop 129' HUP
+trap 'stop 130' INT
+trap 'stop 143' TERM
+
+if [ ! -e "$state/cpu" ]; then
+    "$cpu_control" snapshot "$state/cpu" && "$cpu_control" apply performance ||
+        warn 'could not set CPU governor'
+fi
+if [ ! -e "$state/gpu" ]; then
+    raise_floor "$devfreq/fde60000.gpu" "$state/gpu" || warn 'could not set GPU clock floor'
+fi
+
+# Share the lock with the existing Flycast floor used outside Performance.
+mkdir -p "$runtime/retroarch"
+exec 8>>"$runtime/retroarch/flycast-dmc.lock"
+if "$flock" -n 8 &&
+   restore_floor "$runtime/retroarch/flycast-dmc-min-freq" "$devfreq/dmc/min_freq" &&
+   [ ! -e "$state/dmc" ]; then
+    raise_floor "$devfreq/dmc" "$state/dmc" || warn 'could not set memory clock floor'
+else
+    warn 'could not claim the memory clock floor'
+fi
+
+# The parent restores the CPU policy after the emulator exits.
+PLUMOS_PERFORMANCE_ACTIVE=1 "$@" 8>&- 9>&- &
+child=$!
+status=0
+wait "$child" || status=$?
+child=
+exit "$status"

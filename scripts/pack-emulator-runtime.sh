@@ -57,10 +57,7 @@ install -m644 "$work/vemulator/COPYING" "$target/licenses/vemulator-LICENSE"
 
 # The stock DTB reports the native RGDS input device. Build the reference frontend
 # with the corresponding Pyxel profile name used in the installed catalog.
-cp -a "$source/." "$work/source"
-python3 "$project/scripts/ppsspp/label-frontend.py" "$work/source"
-sed -i 's/strcmp(pyxel_profile, "rk3566")/strcmp(pyxel_profile, "rgds")/' "$work/source/plumos_text_ui.c"
-cc -std=gnu99 -O2 -D_GNU_SOURCE "$work/source/plumos_text_ui.c" -o "$target/bin/plumos-text-ui"
+bash "$project/scripts/performance/build-text-ui.sh" "$source" "$target/bin/plumos-text-ui"
 
 cat > "$target/bin/plumos-standalone-menu-chord" <<'CHORD'
 #!/bin/sh
@@ -119,6 +116,7 @@ cc -O2 -Wall -Wextra -Werror $(pkg-config --cflags freetype2 libdrm) \
 python3 "$project/scripts/3ds/install.py" "$target" /out/inputs/azahar
 install -m755 /out/inputs/azahar/retroarch-vulkan "$target/bin/retroarch-vulkan"
 python3 "$project/scripts/3ds/install-native.py" "$target" /out/inputs/azahar
+python3 "$project/scripts/performance/install-runtime.py" "$target"
 
 for launcher in "$target"/bin/*launch "$target/bin/plumos-audio-output"; do
     head -c 2 "$launcher" | grep -qF '#!' || continue

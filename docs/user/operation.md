@@ -25,6 +25,8 @@ The frontend's **START → Apps** menu lists **PPSSPP 2.0** and **PPSSPP 1.20.4*
 
 Use **System Settings** for volume, audio output and display options. UI language is under **System Settings → Language**. Open **UI Settings → UI Mode** to switch Text and Graphic modes. In a game list, **X** switches to the gallery. **Lid Suspend** is controlled by System Settings.
 
+Use **Performance Settings → CPU Governor** to set the policy for the selected system, or open the game list's **SELECT** menu to set it for a single game. When you launch a game with **Performance**, every emulator requests the highest CPU, GPU and memory clocks allowed by the device and restores the previous settings on exit. Temperature-based throttling stays active.
+
 The control panel displays CPU, GPU, and memory use, refreshed every two seconds while visible. Tap the upper or lower slider to set the corresponding panel brightness. Both brightness values are saved.
 
 ### CRT and LCD shaders in RetroArch

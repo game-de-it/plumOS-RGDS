@@ -57,6 +57,6 @@ export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
 unset VK_ADD_DRIVER_FILES
 export SDL_AUDIODRIVER=alsa AUDIODEV=plumos_output
 export SDL_GAMECONTROLLERCONFIG="${PLUMOS_SDL_GAMECONTROLLERCONFIG:-}"
-exec "$root/bin/plumos-3ds-performance" "$root/bin/plumos-rgds-menu" pause-azahar Azahar \
+exec "$root/bin/plumos-rgds-menu" pause-azahar Azahar \
     /bin/busybox env LD_PRELOAD="$shared/libplumos-rgds-3ds-kms.so" \
     "$emulator" "$1" "$data" >>"$log" 2>&1

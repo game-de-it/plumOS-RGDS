@@ -21,6 +21,8 @@ bash scripts/build-release-image.sh /path/to/rgds-seed.img \
   /path/to/plumOS-RGDS-runtime.squashfs /path/to/official-rgds.img.gz
 ```
 
+配布IMGを組む際にも、参照FEのソースからゲーム起動処理をビルドします。plumOS-RK3566を別の場所に置いている場合は、`PLUMOS_REFERENCE_FRONTEND_SOURCE` に固定済みFEソースの `src/frontend` を指定します。
+
 ## 照合とパッケージ化
 
 生IMGと圧縮版をSHA-256一覧と照合し、[ホスト検証](validation.ja.md)を実行します。

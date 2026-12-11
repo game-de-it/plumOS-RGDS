@@ -137,4 +137,4 @@ elif [ -r "$game/vertex/vertex.txt" ]; then
 fi
 export ZAKURO_SHADER_MANIFEST="$data/shaders.txt"
 cd "$data"
-exec "$root/bin/plumos-3ds-performance" "$bundle/pocket-native" "$rom" >"$data/log.txt" 2>&1
+exec "$bundle/pocket-native" "$rom" >"$data/log.txt" 2>&1

@@ -18,8 +18,7 @@ def install(target, bundle):
     directory = target / "emulator/standalone/azahar"
     directory.mkdir(parents=True, exist_ok=True)
     shutil.copy2(bundle / "azahar-rgds", directory / "azahar-rgds")
-    for script in ("plumos-3ds-performance", "plumos-azahar-launch"):
-        shutil.copy2(scripts / script, target / "bin" / script)
+    shutil.copy2(scripts / "plumos-azahar-launch", target / "bin/plumos-azahar-launch")
 
     standalone = target / "bin/plumos-standalone-launch"
     launcher = standalone.read_text()
@@ -32,15 +31,6 @@ fi
 
 ''' + anchor)
     standalone.write_text(launcher)
-
-    retroarch = target / "bin/plumos-retroarch-launch"
-    launcher = retroarch.read_text()
-    anchor = 'LD_PRELOAD="$drm_preload" \\\n'
-    launcher = edit_once(launcher, anchor, '''if [ "$core_id" = azahar_malisx2 ]; then
-    set -- "$PLUMOS_ROOT/bin/plumos-3ds-performance" "$@"
-fi
-''' + anchor)
-    retroarch.write_text(launcher)
 
     catalog = target / "config/frontend/systems.json"
     data = json.loads(catalog.read_text())

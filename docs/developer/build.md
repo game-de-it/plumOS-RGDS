@@ -21,6 +21,8 @@ bash scripts/build-release-image.sh /path/to/rgds-seed.img \
   /path/to/plumOS-RGDS-runtime.squashfs /path/to/official-rgds.img.gz
 ```
 
+The release image builder also rebuilds the game launcher from the pinned frontend source. If plumOS-RK3566 is in a different location, set `PLUMOS_REFERENCE_FRONTEND_SOURCE` to the pinned checkout's `src/frontend` directory.
+
 ## Verify and package
 
 Compare the raw IMG and gzip against the SHA-256 manifest and run [host verification](validation.md).

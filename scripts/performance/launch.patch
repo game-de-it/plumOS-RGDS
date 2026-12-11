@@ -1,0 +1,86 @@
+--- a/plumos_text_ui.c
++++ b/plumos_text_ui.c
+@@ -1043,9 +1043,12 @@
+          append_shell_quoted(out, out_size, pos, script);
+ }
+
+-static int run_runtime_shell_command(const char *cmd) {
++static int run_runtime_shell_command_with_policy(const char *cmd, const char *policy,
++                                                 const char *performance_runner) {
+   const char *shell_path;
+-  char *shell_argv[5];
++  char *shell_argv[9];
++  size_t argc = 0;
++  int busybox;
+   pid_t pid;
+   int status;
+
+@@ -1058,18 +1061,22 @@
+     errno = ENOENT;
+     return -1;
+   }
+-  shell_argv[0] = (char *)shell_path;
+-  if (runtime_shell_is_busybox(shell_path)) {
+-    shell_argv[1] = (char *)"sh";
+-    shell_argv[2] = (char *)"-c";
+-    shell_argv[3] = (char *)cmd;
+-    shell_argv[4] = NULL;
+-  } else {
+-    shell_argv[1] = (char *)"-c";
+-    shell_argv[2] = (char *)cmd;
+-    shell_argv[3] = NULL;
+-    shell_argv[4] = NULL;
+-  }
++  busybox = runtime_shell_is_busybox(shell_path);
++  shell_argv[argc++] = (char *)shell_path;
++  if (busybox) {
++    shell_argv[argc++] = (char *)"sh";
++  }
++  if (performance_runner) {
++    shell_argv[argc++] = (char *)performance_runner;
++    shell_argv[argc++] = (char *)policy;
++    shell_argv[argc++] = (char *)shell_path;
++    if (busybox) {
++      shell_argv[argc++] = (char *)"sh";
++    }
++  }
++  shell_argv[argc++] = (char *)"-c";
++  shell_argv[argc++] = (char *)cmd;
++  shell_argv[argc] = NULL;
+   pid = vfork();
+   if (pid < 0) {
+     return -1;
+@@ -1084,6 +1091,10 @@
+     }
+   }
+   return status;
++}
++
++static int run_runtime_shell_command(const char *cmd) {
++  return run_runtime_shell_command_with_policy(cmd, NULL, NULL);
+ }
+
+ static int run_scanner(const char *plumos_root, const char *sdcard_root, const char *system_id,
+@@ -3282,6 +3293,7 @@
+ }
+
+ static int execute_launch_plan(const struct launch_plan *plan, const char *plumos_root) {
++  char performance_runner[PATH_MAX];
+   int rc;
+   pid_t hotkeyd_pid;
+
+@@ -3289,8 +3301,13 @@
+     fprintf(stderr, "error: launch plan is not executable\n");
+     return 0;
+   }
++  if (!join_path(performance_runner, sizeof(performance_runner), plumos_root,
++                 "bin/plumos-performance-run")) {
++    fprintf(stderr, "error: Performance launcher path is too long\n");
++    return 0;
++  }
+   hotkeyd_pid = start_safe_hotkeyd(plumos_root, plan);
+-  rc = run_runtime_shell_command(plan->command);
++  rc = run_runtime_shell_command_with_policy(plan->command, plan->cpu_policy, performance_runner);
+   stop_safe_hotkeyd(hotkeyd_pid);
+   persist_runtime_volume(plumos_root);
+   if (rc == -1) {

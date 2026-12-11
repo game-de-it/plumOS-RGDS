@@ -6,11 +6,14 @@ base=${1:?Pass an existing RGDS seed image}
 runtime=${2:?Pass the verified RGDS runtime SquashFS}
 stock=${3:-$HOME/Downloads/RGDS/rgds_sdcard_20261009.img.gz}
 emulators=${4:-}
+frontend_source=${PLUMOS_REFERENCE_FRONTEND_SOURCE:-$project/../plumOS-RK3566/output/rgb30-v022/pinned-frontend-final/source/src/frontend}
 version=$(cat "$project/VERSION")
 destination=${RGDS_RELEASE_OUTPUT:-$project/output}
 mkdir -p "$destination"
 destination=$(cd "$destination" && pwd)
 for input in "$base" "$runtime" "$stock"; do test -s "$input"; done
+test -s "$frontend_source/plumos_text_ui.c"
+frontend_source=$(cd "$frontend_source" && pwd)
 for suffix in img img.gz img.sha256; do
     test ! -e "$destination/plumOS-RGDS-v$version.$suffix"
 done
@@ -30,6 +33,7 @@ fi
 docker run --rm -i --privileged --platform linux/arm64 --network none \
     -v "$project:/project:ro" -v "$destination:/out" \
     -v "$base:/base.img:ro" -v "$runtime:/release-runtime.squashfs:ro" \
+    -v "$frontend_source:/reference-fe:ro" \
     -v "$mame2010:/mame2010:ro" \
     -v "$ftp:/ftp:ro" \
     ${emulator_mount[@]+"${emulator_mount[@]}"} \
@@ -87,6 +91,8 @@ install -m 755 /project/scripts/menu/runtime/plumos-system-update "$work/runtime
 if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     bash /project/scripts/clean-release-runtime.sh "$work/runtime"
 fi
+bash /project/scripts/performance/build-text-ui.sh /reference-fe "$work/runtime/bin/plumos-text-ui"
+python3 /project/scripts/performance/install-runtime.py "$work/runtime"
 printf '%s\n' "$version" > "$work/runtime/VERSION"
 test "$(readlink "$work/root/sbin/init")" = /usr/lib/plumos-rgds/init
 mksquashfs "$work/runtime" "$work/factory.squashfs" -noappend -all-root -no-xattrs \
