@@ -1,0 +1,174 @@
+--- a/gfx/drivers/drm_gfx.c
++++ b/gfx/drivers/drm_gfx.c
+@@ -733,8 +733,66 @@
+       *logical_x = lw - 1;
+    if (*logical_y >= lh)
+       *logical_y = lh - 1;
++}
++
++struct drm_blit_sample
++{
++   unsigned int first;
++   unsigned int second;
++   unsigned int weight;
++};
++
++static struct drm_blit_sample drm_blit_sample_at(unsigned int pixel,
++      unsigned int input, unsigned int output, unsigned int stride,
++      bool filter)
++{
++   struct drm_blit_sample sample;
++   unsigned int index;
++   unsigned int weight = 0;
++
++   if (!filter || output % input == 0)
++      index = pixel * input / output;
++   else if (output > input)
++   {
++      /* A destination pixel only blends where it covers a source boundary. */
++      unsigned int begin = pixel * input;
++      unsigned int remainder = begin % output;
++      index = begin / output;
++      if (remainder + input > output)
++         weight = ((remainder + input - output) * 16 + input / 2) / input;
++   }
++   else
++   {
++      /* Sample the centre when shrinking, and clamp the texture borders. */
++      int64_t centre = (2 * (int64_t)pixel + 1) * input - output;
++      unsigned int divisor = 2 * output;
++      index = centre > 0 ? (unsigned int)(centre / divisor) : 0;
++      if (centre > 0)
++         weight = (unsigned int)(((centre % divisor) * 16 + output) / divisor);
++   }
++
++   sample.first = index * stride;
++   sample.second = (index + (index + 1 < input)) * stride;
++   sample.weight = sample.first != sample.second ? weight : 0;
++   return sample;
+ }
+
++static INLINE uint16_t drm_blend_rgb565(uint16_t a, uint16_t b, unsigned int weight)
++{
++   unsigned int first = ((unsigned int)a | ((unsigned int)a << 16)) & 0x07e0f81fu;
++   unsigned int second = ((unsigned int)b | ((unsigned int)b << 16)) & 0x07e0f81fu;
++   unsigned int value = ((first * (16 - weight) + second * weight + 0x01004008u) >> 4) & 0x07e0f81fu;
++   return (uint16_t)(value | (value >> 16));
++}
++
++static INLINE uint32_t drm_blend_argb(uint32_t a, uint32_t b, unsigned int weight)
++{
++   unsigned int rb = ((a & 0x00ff00ffu) * (16 - weight) + (b & 0x00ff00ffu) * weight + 0x00080008u) >> 4;
++   unsigned int ag = (((a >> 8) & 0x00ff00ffu) * (16 - weight)
++                    + ((b >> 8) & 0x00ff00ffu) * weight + 0x00080008u) & 0x0ff00ff0u;
++   return (rb & 0x00ff00ffu) | (ag << 4);
++}
++
+ static void drm_surface_blit(const void *frame, struct drm_surface *surface)
+ {
+    unsigned int x, y;
+@@ -745,49 +803,79 @@
+    unsigned int bpp = (unsigned int)surface->bpp;
+    const struct modeset_buf *buffer = &surface->pages[surface->flip_page].buf;
+    bool transposed = (surface->rotation & 1) != 0;
+-   unsigned int column_offsets[width];
+-   unsigned int row_offsets[height];
++   bool filter = surface->layer == 0;
++   struct drm_blit_sample columns[width];
++   struct drm_blit_sample rows[height];
+
+-   /* The transform is separable. Compute the source coordinate for each
+-    * destination column and row once, keeping divisions out of the pixel loop.
+-    * Keep the original nearest-neighbour sampling and input pitch. */
+    for (x = 0; x < width; x++)
+    {
+       unsigned int src_x, src_y;
+       drm_surface_map_rotated_pixel(surface, x, 0, &src_x, &src_y);
+-      column_offsets[x] = transposed
+-         ? src_y * (unsigned int)surface->frame_height / logical_height * surface->total_pitch
+-         : src_x * (unsigned int)surface->frame_width / logical_width * bpp;
++      columns[x] = transposed
++         ? drm_blit_sample_at(src_y, surface->frame_height, logical_height, surface->total_pitch, filter)
++         : drm_blit_sample_at(src_x, surface->frame_width, logical_width, bpp, filter);
+    }
+    for (y = 0; y < height; y++)
+    {
+       unsigned int src_x, src_y;
+       drm_surface_map_rotated_pixel(surface, 0, y, &src_x, &src_y);
+-      row_offsets[y] = transposed
+-         ? src_x * (unsigned int)surface->frame_width / logical_width * bpp
+-         : src_y * (unsigned int)surface->frame_height / logical_height * surface->total_pitch;
++      rows[y] = transposed
++         ? drm_blit_sample_at(src_x, surface->frame_width, logical_width, bpp, filter)
++         : drm_blit_sample_at(src_y, surface->frame_height, logical_height, surface->total_pitch, filter);
+    }
+
++#define DRM_BLIT_LINE(type, blend, slot, source) \
++   do \
++   { \
++      const uint8_t *src = (const uint8_t *)frame + (source); \
++      for (x = 0; x < width; x++) \
++      { \
++         const struct drm_blit_sample col = columns[x]; \
++         type pixel = *(const type *)(src + col.first); \
++         if (col.weight) \
++            pixel = blend(pixel, *(const type *)(src + col.second), col.weight); \
++         lines[slot][x] = pixel; \
++      } \
++      cached[slot] = (source); \
++   } while (0)
++#define DRM_BLIT_ROWS(type, blend) \
++   do \
++   { \
++      type lines[2][width]; \
++      unsigned int cached[2] = { (unsigned int)-1, (unsigned int)-1 }; \
++      for (y = 0; y < height; y++) \
++      { \
++         const struct drm_blit_sample row = rows[y]; \
++         unsigned int first = cached[1] == row.first; \
++         unsigned int second; \
++         type *dst = (type *)((uint8_t *)buffer->map + y * buffer->stride); \
++         if (cached[first] != row.first) \
++         { \
++            first = row.weight && cached[0] == row.second; \
++            DRM_BLIT_LINE(type, blend, first, row.first); \
++         } \
++         if (!row.weight) \
++            memcpy(dst, lines[first], width * sizeof(type)); \
++         else \
++         { \
++            second = 1 - first; \
++            if (cached[second] != row.second) \
++               DRM_BLIT_LINE(type, blend, second, row.second); \
++            for (x = 0; x < width; x++) \
++               dst[x] = blend(lines[first][x], lines[second][x], row.weight); \
++         } \
++      } \
++   } while (0)
+    if (bpp == 2)
+    {
+-      for (y = 0; y < height; y++)
+-      {
+-         const uint8_t *src = (const uint8_t *)frame + row_offsets[y];
+-         uint16_t *dst = (uint16_t *)((uint8_t *)buffer->map + y * buffer->stride);
+-         for (x = 0; x < width; x++)
+-            dst[x] = *(const uint16_t *)(src + column_offsets[x]);
+-      }
++      DRM_BLIT_ROWS(uint16_t, drm_blend_rgb565);
+    }
+    else
+    {
+-      for (y = 0; y < height; y++)
+-      {
+-         const uint8_t *src = (const uint8_t *)frame + row_offsets[y];
+-         uint32_t *dst = (uint32_t *)((uint8_t *)buffer->map + y * buffer->stride);
+-         for (x = 0; x < width; x++)
+-            dst[x] = *(const uint32_t *)(src + column_offsets[x]);
+-      }
++      DRM_BLIT_ROWS(uint32_t, drm_blend_argb);
+    }
++#undef DRM_BLIT_ROWS
++#undef DRM_BLIT_LINE
+ }
+
+ static void drm_surface_update(void *data, const void *frame,

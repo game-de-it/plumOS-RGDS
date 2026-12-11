@@ -34,6 +34,7 @@ mkdir "$work/retroarch" "$work/numero"
 # Keep the configured reference build in an isolated tree for the RGDS DRM path.
 rsync -a --exclude=.git "$retroarch_source/" "$work/retroarch/"
 python3 "$project/scripts/retroarch/patch-rg-menu.py" "$work/retroarch"
+sh "$project/scripts/retroarch/apply-scaling-patches.sh" "$work/retroarch"
 make -C "$work/retroarch" -j8
 install -m755 "$work/retroarch/retroarch" "$target/bin/retroarch"
 python3 "$project/scripts/patch-retroarch-rgds.py" "$work/retroarch"
@@ -117,6 +118,7 @@ python3 "$project/scripts/3ds/install.py" "$target" /out/inputs/azahar
 install -m755 /out/inputs/azahar/retroarch-vulkan "$target/bin/retroarch-vulkan"
 python3 "$project/scripts/3ds/install-native.py" "$target" /out/inputs/azahar
 python3 "$project/scripts/performance/install-runtime.py" "$target"
+python3 "$project/scripts/retroarch/install-scaling-defaults.py" "$target"
 
 for launcher in "$target"/bin/*launch "$target/bin/plumos-audio-output"; do
     head -c 2 "$launcher" | grep -qF '#!' || continue

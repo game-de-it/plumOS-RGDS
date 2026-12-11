@@ -3,6 +3,7 @@
 [English](frontend-emulators.md) · [ガイド目次](README.ja.md)
 
 - [ランタイムの組み立て](../../scripts/pack-emulator-runtime.sh)でカタログとランチャーを収録します。プロファイルと実行ファイルを対応させます。[Nintendo DSの設定](../../scripts/nds/install-launchers.py) · [Saturn・Atariの既定](../../scripts/apply-core-defaults.py)
+- RetroArchはplumOS-RK3566のDRM転送最適化と非整数倍率の補間を使います（`da2c27f`、`c8f5fa3`、`dcc49ec`）。通常のソフトウェア描画コアはOpenGL ES／KMSを使用します。melonDSは二画面用のDRM経路を使い、明示的なシェーダーとMaliSX2のプロファイルは各専用経路で起動します。[RetroArchのビルド用パッチ](../../scripts/retroarch/apply-scaling-patches.sh)
 - FEから起動し、入力、RGメニュー、SELECT＋START、FE復帰、ALSAの音声を確認します。二画面では上下の物理LCD、タッチ、コントロールパネルの重ね表示も確認します。
 - [Nintendo 3DSのランチャー](../../scripts/3ds/)でPocket Nativeのtitle.soとAzaharへのフォールバックを確認します。Saturnの[Pirryパッチ](../../scripts/saturn/)ではデータトラックとCD音声を併用するタイトルを試験します。
 

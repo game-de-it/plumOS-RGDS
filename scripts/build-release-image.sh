@@ -82,6 +82,11 @@ python3 /project/scripts/install-mame2010.py "$work/runtime" /mame2010
 python3 /project/scripts/apply-core-defaults.py "$work/runtime"
 python3 /project/scripts/retroarch/install-menu-defaults.py "$work/runtime"
 python3 /project/scripts/retroarch/install-hotkey-policy.py "$work/runtime"
+if ! LC_ALL=C grep -aFq PlumosTexelCoverageRadius "$work/runtime/bin/retroarch"; then
+    echo 'RetroArch is missing the fractional-scaling shader. Supply the rebuilt binaries.' >&2
+    exit 1
+fi
+python3 /project/scripts/retroarch/install-scaling-defaults.py "$work/runtime"
 sh /project/scripts/install-input-profiles.sh "$work/runtime"
 bash /project/scripts/menu/install-pyxel-audio.sh "$work/runtime"
 test -x "$work/runtime/emulator/standalone/ppsspp-2.0/bin/PPSSPPSDL"

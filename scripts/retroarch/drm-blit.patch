@@ -1,0 +1,123 @@
+--- a/gfx/drivers/drm_gfx.c
++++ b/gfx/drivers/drm_gfx.c
+@@ -735,70 +735,70 @@
+       *logical_y = lh - 1;
+ }
+
+-static void drm_surface_update(void *data, const void *frame,
+-      struct drm_surface *surface, const char *msg,
+-      const char *stat_msg, const struct font_params *stat_params)
++static void drm_surface_blit(const void *frame, struct drm_surface *surface)
+ {
+-   struct drm_video *_drmvars  = data;
+-   struct drm_page       *page = NULL;
+-   unsigned int x;
+-   unsigned int y;
++   unsigned int x, y;
++   unsigned int width = (unsigned int)surface->src_width;
++   unsigned int height = (unsigned int)surface->src_height;
+    unsigned int logical_width = (unsigned int)surface->logical_width;
+    unsigned int logical_height = (unsigned int)surface->logical_height;
+-   uint8_t *dst_base = surface->pages[surface->flip_page].buf.map;
++   unsigned int bpp = (unsigned int)surface->bpp;
++   const struct modeset_buf *buffer = &surface->pages[surface->flip_page].buf;
++   bool transposed = (surface->rotation & 1) != 0;
++   unsigned int column_offsets[width];
++   unsigned int row_offsets[height];
+
+-   if (!logical_width)
+-      logical_width = 1;
+-   if (!logical_height)
+-      logical_height = 1;
+-
+-   if (surface->bpp == 2)
++   /* The transform is separable. Compute the source coordinate for each
++    * destination column and row once, keeping divisions out of the pixel loop.
++    * Keep the original nearest-neighbour sampling and input pitch. */
++   for (x = 0; x < width; x++)
+    {
+-      for (y = 0; y < (unsigned int)surface->src_height; y++)
++      unsigned int src_x, src_y;
++      drm_surface_map_rotated_pixel(surface, x, 0, &src_x, &src_y);
++      column_offsets[x] = transposed
++         ? src_y * (unsigned int)surface->frame_height / logical_height * surface->total_pitch
++         : src_x * (unsigned int)surface->frame_width / logical_width * bpp;
++   }
++   for (y = 0; y < height; y++)
++   {
++      unsigned int src_x, src_y;
++      drm_surface_map_rotated_pixel(surface, 0, y, &src_x, &src_y);
++      row_offsets[y] = transposed
++         ? src_x * (unsigned int)surface->frame_width / logical_width * bpp
++         : src_y * (unsigned int)surface->frame_height / logical_height * surface->total_pitch;
++   }
++
++   if (bpp == 2)
++   {
++      for (y = 0; y < height; y++)
+       {
+-         uint16_t *dst = (uint16_t *)(dst_base +
+-               y * surface->pages[surface->flip_page].buf.stride);
+-         for (x = 0; x < (unsigned int)surface->src_width; x++)
+-         {
+-            unsigned int logical_x;
+-            unsigned int logical_y;
+-            unsigned int src_x;
+-            unsigned int src_y;
+-            drm_surface_map_rotated_pixel(surface, x, y,
+-                  &logical_x, &logical_y);
+-            src_x = logical_x * (unsigned int)surface->frame_width /
+-                  logical_width;
+-            src_y = logical_y * (unsigned int)surface->frame_height /
+-                  logical_height;
+-            dst[x] = ((const uint16_t *)((const uint8_t *)frame +
+-                     src_y * surface->total_pitch))[src_x];
+-         }
++         const uint8_t *src = (const uint8_t *)frame + row_offsets[y];
++         uint16_t *dst = (uint16_t *)((uint8_t *)buffer->map + y * buffer->stride);
++         for (x = 0; x < width; x++)
++            dst[x] = *(const uint16_t *)(src + column_offsets[x]);
+       }
+    }
+    else
+    {
+-      for (y = 0; y < (unsigned int)surface->src_height; y++)
++      for (y = 0; y < height; y++)
+       {
+-         uint32_t *dst = (uint32_t *)(dst_base +
+-               y * surface->pages[surface->flip_page].buf.stride);
+-         for (x = 0; x < (unsigned int)surface->src_width; x++)
+-         {
+-            unsigned int logical_x;
+-            unsigned int logical_y;
+-            unsigned int src_x;
+-            unsigned int src_y;
+-            drm_surface_map_rotated_pixel(surface, x, y,
+-                  &logical_x, &logical_y);
+-            src_x = logical_x * (unsigned int)surface->frame_width /
+-                  logical_width;
+-            src_y = logical_y * (unsigned int)surface->frame_height /
+-                  logical_height;
+-            dst[x] = ((const uint32_t *)((const uint8_t *)frame +
+-                     src_y * surface->total_pitch))[src_x];
+-         }
++         const uint8_t *src = (const uint8_t *)frame + row_offsets[y];
++         uint32_t *dst = (uint32_t *)((uint8_t *)buffer->map + y * buffer->stride);
++         for (x = 0; x < width; x++)
++            dst[x] = *(const uint32_t *)(src + column_offsets[x]);
+       }
+    }
++}
+
++static void drm_surface_update(void *data, const void *frame,
++      struct drm_surface *surface, const char *msg,
++      const char *stat_msg, const struct font_params *stat_params)
++{
++   struct drm_video *_drmvars = data;
++   uint8_t *dst_base = surface->pages[surface->flip_page].buf.map;
++
++   drm_surface_blit(frame, surface);
++
+    if (stat_msg && *stat_msg)
+       drm_render_osd_msg(_drmvars, surface, dst_base, stat_msg, stat_params);
+    if (msg && *msg)

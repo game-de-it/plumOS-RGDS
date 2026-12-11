@@ -13,12 +13,14 @@ native_key=$(
         native-main.cpp direct-display.inc fps-overlay.inc rgds-controls.h build-kms.sh dual-kms.c |
         shasum -a 256 | cut -d ' ' -f 1
 )
-hotkey_key=$(cat "$project/scripts/3ds/build-retroarch.sh" "$project/scripts/retroarch/patch-rg-menu.py" |
+retroarch_key=$(cat "$project/scripts/3ds/build-retroarch.sh" "$project/scripts/retroarch/patch-rg-menu.py" \
+    "$project/scripts/retroarch/apply-scaling-patches.sh" \
+    "$project/scripts/retroarch/"{drm-blit,drm-fractional,gles-fractional}.patch |
     shasum -a 256 | cut -d ' ' -f 1)
 mkdir -p "$work" "$target"
 if [ -s "$target/azahar_libretro.so" ] && [ -s "$target/LICENSE" ] &&
    [ -x "$target/retroarch-vulkan-3ds" ] && [ -x "$target/retroarch-vulkan" ] &&
-   grep -Fxq "$hotkey_key" "$target/RETROARCH_SOURCE" 2>/dev/null &&
+   grep -Fxq "$retroarch_key" "$target/RETROARCH_SOURCE" 2>/dev/null &&
    [ -s "$target/lib/libplumos-rgds-3ds-kms.so" ] &&
    grep -Fxq "$revision" "$target/SOURCE" 2>/dev/null && [ -x "$target/azahar-rgds" ] &&
    grep -Fxq "$native_key" "$target/NATIVE_SOURCE" 2>/dev/null; then
@@ -34,7 +36,7 @@ docker build --platform linux/arm64 -f "$project/scripts/3ds/Dockerfile" \
     -t plumos-rgds-azahar:bookworm "$project/scripts/3ds"
 docker run --rm --network none --platform linux/arm64 \
     -e PLUMOS_AZAHAR_REVISION="$revision" \
-    -e RGDS_RETROARCH_MENU_PATCH=/retroarch-patches/patch-rg-menu.py -e PLUMOS_RETROARCH_SOURCE="$hotkey_key" \
+    -e RGDS_RETROARCH_MENU_PATCH=/retroarch-patches/patch-rg-menu.py -e PLUMOS_RETROARCH_SOURCE="$retroarch_key" \
     -v "$work:/out" -v "$target:/bundle" -v "$project/scripts/3ds:/scripts:ro" \
     -v "$project/scripts/retroarch:/retroarch-patches:ro" \
     -v "$retroarch:/retroarch-source:ro" \

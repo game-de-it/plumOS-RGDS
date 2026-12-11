@@ -10,6 +10,7 @@ trap 'rm -rf "$work"' EXIT
 rsync -a --exclude=.git --exclude=obj-unix --exclude=retroarch --exclude='*.o' "$source/" "$work/"
 cd "$work"
 python3 "$menu_patch" "$work"
+sh "$(dirname "$menu_patch")/apply-scaling-patches.sh" "$work"
 case "$mode" in
     3ds) graphics=(--disable-opengles --disable-xmb --disable-ozone) ;;
     vulkan) graphics=(--enable-opengles --enable-egl --enable-xmb --enable-ozone) ;;
