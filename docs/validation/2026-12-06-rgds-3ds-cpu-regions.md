@@ -8,11 +8,11 @@
 
 ## CPU単体試験
 
-ARM・Thumbの71条件でレジスタ、条件フラグ、PC、メモリ、SVC、仮想サイクルを照合し、RGDS上で全件一致した。ARMの短い実行予算で通常経路へ56回、Thumbで6回戻った。プロファイル再利用時は後続ブロックの変更を検出した。追加のスタック試験では通常RAM、ページの両端、非整列、未マップ、SP変更、各割り込み予算を含む21条件が一致した。ポーリング計測の対照試験ではサンプルの待機ループを11回検出し、オン・オフで結果が一致した。 [RGDSでのCPUテスト](../../output/rgds-3ds-independent/cpu-region-device-counters.log) · [プロファイル再利用とコード変更](../../output/rgds-3ds-independent/cpu-region-device-reuse-counters.log) · [スタック試験](../../output/rgds-3ds-independent/cpu-region-stack-counters.log) · [ポーリング計測](../../output/rgds-3ds-independent/cpu-region-poll-counters.log)
+ARM・Thumbの71条件でレジスタ、条件フラグ、PC、メモリ、SVC、仮想サイクルを照合し、RGDS上で全件一致した。ARMの短い実行予算で通常経路へ56回、Thumbで6回戻った。プロファイル再利用時は後続ブロックの変更を検出した。追加のスタック試験では通常RAM、ページの両端、非整列、未マップ、SP変更、各割り込み予算を含む21条件が一致した。ポーリング計測の対照試験ではサンプルの待機ループを11回検出し、オン・オフで結果が一致した。 RGDSでのCPUテスト[^1] · プロファイル再利用とコード変更[^2] · スタック試験[^3] · ポーリング計測[^4]
 
 ## AArch32直接実行
 
-Cortex-A55でARM32版、ARM64版、Cの参照実装を照合した。4種類の命令列に4,096通りずつ入力し、各列の終了時のレジスタとNZCVが一致した。実測は同じCPUコアでの短い命令列の反復呼び出しで、プロセス間通信の時間は含まない。 [CPU単体試験の記録](../../output/rgds-3ds-independent/cpu-armhf)
+Cortex-A55でARM32版、ARM64版、Cの参照実装を照合した。4種類の命令列に4,096通りずつ入力し、各列の終了時のレジスタとNZCVが一致した。実測は同じCPUコアでの短い命令列の反復呼び出しで、プロセス間通信の時間は含まない。 CPU単体試験の記録[^5]
 
 | 1呼び出しの時間 | ARM64 | ARM32 |
 | --- | ---: | ---: |
@@ -25,7 +25,7 @@ Cortex-A55でARM32版、ARM64版、Cの参照実装を照合した。4種類の�
 
 ゲーム速度100%は仮想VBlank約59.83Hz。1周期の壁時計の予算は約16.72ms。内部解像度1倍で上下の物理LCDを使い、同じ日本版ROMと複製したステートで開始した。ゼルダのステート読み込みは各起動時の1回。冷・温の比較では、入力開始後の共通サンプルから45仮想VBlankを測った。マリオカート7は同じレースの60仮想VBlankを使った。 [ADB計測手順](../../scripts/3ds-rgds-new/cpu-bench.py)
 
-通常CPUのゼルダ初回45周期では18,068ブロックを生成した。1周期の壁時計時間はJIT変換11.61ms、AArch64生成・登録21.24ms、ゲスト実行とその他の同期処理15.16ms、SVC 0.72msだった。再通過2回目はJIT生成0件で、ゲスト実行とその他の同期処理は12.71ms/VBlank。画面の更新数と仮想VBlankを両方計測した。 [純粋な整数領域の実機集計](../../output/rgds-3ds-independent/cpu-region-device/summary.json)
+通常CPUのゼルダ初回45周期では18,068ブロックを生成した。1周期の壁時計時間はJIT変換11.61ms、AArch64生成・登録21.24ms、ゲスト実行とその他の同期処理15.16ms、SVC 0.72msだった。再通過2回目はJIT生成0件で、ゲスト実行とその他の同期処理は12.71ms/VBlank。画面の更新数と仮想VBlankを両方計測した。 純粋な整数領域の実機集計[^6]
 
 初回45周期の壁時計時間は1周期あたり約61.93ms。JIT変換・生成の32.85msを全て取り除き、ほかの処理時間を固定した試算でも約29.08ms残る。この区間では、初回の生成と生成済みコードを実行する負荷の両方が等速を制約している。
 
@@ -37,15 +37,15 @@ Cortex-A55でARM32版、ARM64版、Cの参照実装を照合した。4種類の�
 | ゼルダの初回 | 46.94% | 47.00% | 12.86% | 15.40% |
 | ゼルダの再通過2回 | 62.10〜62.62% | 62.31〜62.70% | 0.43〜0.47% | 0.58〜0.99% |
 
-最初の45仮想VBlankでは、ゼルダ再通過のゲストCPU残り時間が14.34→12.60ms/VBlankと12.71→12.41ms/VBlankだった。初回ではJIT変換・生成時間が32.85→34.65ms/VBlankへ増えた。10秒の再通過を通したゲーム速度は測定範囲が重なった。 [対応するゲスト区間とタイミング](../../output/rgds-3ds-independent/cpu-region-device/summary.json)
+最初の45仮想VBlankでは、ゼルダ再通過のゲストCPU残り時間が14.34→12.60ms/VBlankと12.71→12.41ms/VBlankだった。初回ではJIT変換・生成時間が32.85→34.65ms/VBlankへ増えた。10秒の再通過を通したゲーム速度は測定範囲が重なった。 対応するゲスト区間とタイミング[^7]
 
 ### プロファイルの再利用
 
-マリオカート7で85領域、ゼルダで91領域を記録して次の起動で読み込んだ。ゼルダ初回45周期のJITは34.44ms/VBlankで、通常CPUの32.85ms/VBlankから短縮しなかった。マリオカート7は先頭60周期のJITが2.28→2.17ms/VBlankだったが、10秒のゲーム速度は72.90%だった。ここで保存したプロファイルは新しい起動で領域の選択に使い、AArch64のコード生成は現在のメモリ配置で行う。 [保存プロファイルを使った実機試験](../../output/rgds-3ds-independent/cpu-region-profile-device/summary.json)
+マリオカート7で85領域、ゼルダで91領域を記録して次の起動で読み込んだ。ゼルダ初回45周期のJITは34.44ms/VBlankで、通常CPUの32.85ms/VBlankから短縮しなかった。マリオカート7は先頭60周期のJITが2.28→2.17ms/VBlankだったが、10秒のゲーム速度は72.90%だった。ここで保存したプロファイルは新しい起動で領域の選択に使い、AArch64のコード生成は現在のメモリ配置で行う。 保存プロファイルを使った実機試験[^8]
 
 ### スタック読み出しを含む領域化
 
-同一バイナリで通常CPUと、整数領域化にスタック読み出しを加えた経路を比較した。表は各10秒の窓の集計。再通過の2回はそれぞれ同じ順序で実施した。 [スタック読み出し版の実機集計](../../output/rgds-3ds-independent/cpu-stack-device/summary.json)
+同一バイナリで通常CPUと、整数領域化にスタック読み出しを加えた経路を比較した。表は各10秒の窓の集計。再通過の2回はそれぞれ同じ順序で実施した。 スタック読み出し版の実機集計[^9]
 
 | 場面 | ゲーム速度 通常 → 試作 | 上／下LCD fps 通常 → 試作 | PCM不足 通常 → 試作 |
 | --- | ---: | ---: | ---: |
@@ -58,12 +58,30 @@ Cortex-A55でARM32版、ARM64版、Cの参照実装を照合した。4種類の�
 
 ### ポーリングの計測
 
-通常のメモリ読み出しを行い、条件によって同じブロックへ戻る形を計測した。マリオカート7は0件、ゼルダでは10秒区間あたり約1.1万回、仮想時間の約0.003〜0.005%だった。ゼルダ再通過の最初の45周期にはこの形の繰り返しは観測されなかった。計測対象のループで実時間を回収できる根拠は得られず、動作は計数までとした。 [ポーリングカウンターを含む実機集計](../../output/rgds-3ds-independent/cpu-stack-device/summary.json)
+通常のメモリ読み出しを行い、条件によって同じブロックへ戻る形を計測した。マリオカート7は0件、ゼルダでは10秒区間あたり約1.1万回、仮想時間の約0.003〜0.005%だった。ゼルダ再通過の最初の45周期にはこの形の繰り返しは観測されなかった。計測対象のループで実時間を回収できる根拠は得られず、動作は計数までとした。 ポーリングカウンターを含む実機集計[^10]
 
 ### 計測を外した逆順試験
 
-ゼルダで詳細タイミングと領域カウンターを無効にし、試作、通常の順で起動した。最初の45仮想VBlankをそろえると、初回の進行は通常15.51Hz、試作15.79Hz、再通過は通常37.17Hz、試作34.22Hzだった。再通過の10秒全体のゲーム速度は通常56.45%、試作61.46%だった。固定区間のPICA描画要求は188.69→188.51件/VBlankで、同じ仕事量の比較では試作のCPU高速化を裏づける差が得られなかった。CPU経路の差を確かめるため、固定区間の値と10秒全体の値を併記した。 [詳細計測なし・逆順の実機試験](../../output/rgds-3ds-independent/cpu-stack-clean-zelda/summary.json)
+ゼルダで詳細タイミングと領域カウンターを無効にし、試作、通常の順で起動した。最初の45仮想VBlankをそろえると、初回の進行は通常15.51Hz、試作15.79Hz、再通過は通常37.17Hz、試作34.22Hzだった。再通過の10秒全体のゲーム速度は通常56.45%、試作61.46%だった。固定区間のPICA描画要求は188.69→188.51件/VBlankで、同じ仕事量の比較では試作のCPU高速化を裏づける差が得られなかった。CPU経路の差を確かめるため、固定区間の値と10秒全体の値を併記した。 詳細計測なし・逆順の実機試験[^11]
 
 ## 実機状態と試作ビルド
 
-MaliSX2・内部解像度1倍で両タイトルの上下LCDを確認し、既知の上画面への地図混入と下画面の取り違えは0件だった。通常利用はtest35のFEに復帰した。元のステート2件、対象ROM2本のSHA-256、SD上の1,740件のROMパスを試験前後で照合した。試作はホスト側の成果物に保存している。 [試作バイナリ](../../output/rgds-3ds-independent/plumos-3ds-cpu-stack) · [保存データとROMの照合](../../output/rgds-3ds-independent/cpu-stack-device/preserved-after.json)
+MaliSX2・内部解像度1倍で両タイトルの上下LCDを確認し、既知の上画面への地図混入と下画面の取り違えは0件だった。通常利用はtest35のFEに復帰した。元のステート2件、対象ROM2本のSHA-256、SD上の1,740件のROMパスを試験前後で照合した。試作はホスト側の成果物に保存している。 試作バイナリ[^12] · 保存データとROMの照合[^13]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: RGDSでのCPUテスト（`output/rgds-3ds-independent/cpu-region-device-counters.log`）
+[^2]: プロファイル再利用とコード変更（`output/rgds-3ds-independent/cpu-region-device-reuse-counters.log`）
+[^3]: スタック試験（`output/rgds-3ds-independent/cpu-region-stack-counters.log`）
+[^4]: ポーリング計測（`output/rgds-3ds-independent/cpu-region-poll-counters.log`）
+[^5]: CPU単体試験の記録（`output/rgds-3ds-independent/cpu-armhf`）
+[^6]: 純粋な整数領域の実機集計（`output/rgds-3ds-independent/cpu-region-device/summary.json`）
+[^7]: 対応するゲスト区間とタイミング（`output/rgds-3ds-independent/cpu-region-device/summary.json`）
+[^8]: 保存プロファイルを使った実機試験（`output/rgds-3ds-independent/cpu-region-profile-device/summary.json`）
+[^9]: スタック読み出し版の実機集計（`output/rgds-3ds-independent/cpu-stack-device/summary.json`）
+[^10]: ポーリングカウンターを含む実機集計（`output/rgds-3ds-independent/cpu-stack-device/summary.json`）
+[^11]: 詳細計測なし・逆順の実機試験（`output/rgds-3ds-independent/cpu-stack-clean-zelda/summary.json`）
+[^12]: 試作バイナリ（`output/rgds-3ds-independent/plumos-3ds-cpu-stack`）
+[^13]: 保存データとROMの照合（`output/rgds-3ds-independent/cpu-stack-device/preserved-after.json`）

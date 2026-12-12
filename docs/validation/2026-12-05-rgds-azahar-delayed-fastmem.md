@@ -8,9 +8,9 @@ RGDSのUSB ADBから『ゼルダの伝説 神々のトライフォース2』を�
 
 ## キャッシュ保持と切り替え時の表示
 
-最初の試作は4回目の移動中、切り替え直前の500msに新規JIT生成が0件の状態で直接読み出しを有効にした。2つのJITで読み出し命令46,942箇所を約28.47msで更新した。切り替えの回とその後にJITブロックの無効化、キャッシュ消去は0回だった。4回目の上LCDでは切り替えをまたぐフリップ間隔が166.54msに開いた。この移動では13,467箇所が直接読み出しを試し、通常経路へ戻った。[切り替え時刻とJITの記録](../../output/rgds-3ds-cpusplit/delayed-transition.json) · [切り替え中の上下LCD](../../output/rgds-3ds-cpusplit/delayed-4-overview.png)
+最初の試作は4回目の移動中、切り替え直前の500msに新規JIT生成が0件の状態で直接読み出しを有効にした。2つのJITで読み出し命令46,942箇所を約28.47msで更新した。切り替えの回とその後にJITブロックの無効化、キャッシュ消去は0回だった。4回目の上LCDでは切り替えをまたぐフリップ間隔が166.54msに開いた。この移動では13,467箇所が直接読み出しを試し、通常経路へ戻った。切り替え時刻とJITの記録[^1] · 切り替え中の上下LCD[^2]
 
-切り替え後の追加分岐をNOPに置き換えた版でも、直前の500msのJIT生成は0件だった。読み出し命令46,958箇所を約31.82msで更新した。切り替えの回とその後の無効化とキャッシュ消去は0回だった。4回目は18,160箇所が通常経路へ戻り、切り替え要求から切り替えの500ms後までの上LCDの最大フリップ間隔は133.24msだった。[分岐を省いた版の切り替え記録](../../output/rgds-3ds-cpusplit/delayed-linear-transition.json)
+切り替え後の追加分岐をNOPに置き換えた版でも、直前の500msのJIT生成は0件だった。読み出し命令46,958箇所を約31.82msで更新した。切り替えの回とその後の無効化とキャッシュ消去は0回だった。4回目は18,160箇所が通常経路へ戻り、切り替え要求から切り替えの500ms後までの上LCDの最大フリップ間隔は133.24msだった。分岐を省いた版の切り替え記録[^3]
 
 ## 初回と切り替え後の速度
 
@@ -24,8 +24,20 @@ RGDSのUSB ADBから『ゼルダの伝説 神々のトライフォース2』を�
 
 初回のJIT生成時間はtest32から約4〜8ms増え、ゲーム速度は測定した範囲で31.0〜34.2%だった。初回に内部の描画間引きが実際に有効だった仮想VBlankは、test32で24/61回、遅延切り替え版で65/65回、追加分岐を省いた版で55/67回だった。初回の物理LCDのFPS差にはこの描画間引きの違いも含まれる。
 
-切り替え後の物理LCDは両試作ともtest32の基準を下回った。切り替え時は通常経路へ戻る読み出しが集中し、フレーム間隔が開いた。試験後は実機をtest32に戻した。[test32の7回分](../../output/rgds-3ds-cpusplit/delayed-control-split.json) · [遅延切り替えの7回分](../../output/rgds-3ds-cpusplit/delayed-split.json) · [追加分岐を省いた版の7回分](../../output/rgds-3ds-cpusplit/delayed-linear-split.json)
+切り替え後の物理LCDは両試作ともtest32の基準を下回った。切り替え時は通常経路へ戻る読み出しが集中し、フレーム間隔が開いた。試験後は実機をtest32に戻した。test32の7回分[^4] · 遅延切り替えの7回分[^5] · 追加分岐を省いた版の7回分[^6]
 
 ## 上下LCDと保存データ
 
-全21回の通過で上下LCDを取得した。上LCDにはゲーム画面、下LCDには地図が表示され、以前のように地図が上LCDに出たサンプルは0件だった。試験後に元のステートと3DSのROM 3本のSHA-256、元のROM 1,740件のパスを照合した。[保存データとROMの照合](../../output/rgds-3ds-cpusplit/delayed-preservation.log)
+全21回の通過で上下LCDを取得した。上LCDにはゲーム画面、下LCDには地図が表示され、以前のように地図が上LCDに出たサンプルは0件だった。試験後に元のステートと3DSのROM 3本のSHA-256、元のROM 1,740件のパスを照合した。保存データとROMの照合[^7]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: 切り替え時刻とJITの記録（`output/rgds-3ds-cpusplit/delayed-transition.json`）
+[^2]: 切り替え中の上下LCD（`output/rgds-3ds-cpusplit/delayed-4-overview.png`）
+[^3]: 分岐を省いた版の切り替え記録（`output/rgds-3ds-cpusplit/delayed-linear-transition.json`）
+[^4]: test32の7回分（`output/rgds-3ds-cpusplit/delayed-control-split.json`）
+[^5]: 遅延切り替えの7回分（`output/rgds-3ds-cpusplit/delayed-split.json`）
+[^6]: 追加分岐を省いた版の7回分（`output/rgds-3ds-cpusplit/delayed-linear-split.json`）
+[^7]: 保存データとROMの照合（`output/rgds-3ds-cpusplit/delayed-preservation.log`）

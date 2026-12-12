@@ -25,7 +25,7 @@ RGDS実機、MaliSX2、内部解像度1倍、上LCDは400×240の等倍、下LCD
 | ゼルダのスクロール | 無効 | 23.295／23.321 | 48.03% | 14.471% | 0 |
 | ゼルダのスクロール | 有効 | 23.395／23.421 | 49.42% | 13.413% | 19,409／50,551（38.40%） |
 
-キャッシュ有効時も、上下LCDに対応するゲーム映像を確認した。マリオカート7の下LCDで順位が変わる場面では、固定パターンとの比較が78件反応した。その範囲を確認すると、画面入れ替わりや黒画面はなく、競走中の順位表示のアニメーションだった。キャッシュは設定の再計算を減らしたが、今回の比較では両タイトルで一貫した速度向上は得られなかった。[マリオカート7実測](../../output/rgds-3ds-independent/handheld-mono-cache/kart-report.json) · [ゼルダ実測](../../output/rgds-3ds-independent/handheld-mono-cache/zelda-report.json)
+キャッシュ有効時も、上下LCDに対応するゲーム映像を確認した。マリオカート7の下LCDで順位が変わる場面では、固定パターンとの比較が78件反応した。その範囲を確認すると、画面入れ替わりや黒画面はなく、競走中の順位表示のアニメーションだった。キャッシュは設定の再計算を減らしたが、今回の比較では両タイトルで一貫した速度向上は得られなかった。マリオカート7実測[^1] · ゼルダ実測[^2]
 
 ## 立体視処理の実測
 
@@ -38,6 +38,19 @@ RGDS実機、MaliSX2、内部解像度1倍、上LCDは400×240の等倍、下LCD
 
 VBlankあたりの右目転送要求は、マリオカート7で両構成とも1.00回、ゼルダで約0.97回だった。起動後のゼルダの同じファイル選択プレビューでも、両構成とも180 VBlankあたり180回だった。3DS対照のゲーム速度はマリオカート7が74.15%、ゼルダが48.82%だった。マリオカート7では走行中のPICA描画数/VBlankにも差があり、測定間の速度差をLCD向けの処理の削減だけに帰属できない。
 
-右目向けの転送先の集計にはGSPが指定した上下左右のフレームバッファと転送先の重なりを使った。右目側のデータ生成は、左目と下画面にも使う描画バッファに依存する。そのため、ゲームが要求するGPU命令を残し、物理LCDへ向けた立体視の表示処理を省く。 [3DS対照のマリオカート7転送ログ](../../output/rgds-3ds-independent/handheld-3ds-control/kart-mono-report.json) · [単眼版のマリオカート7転送ログ](../../output/rgds-3ds-independent/handheld-mono-control/kart-mono-report.json) · [3DS対照のゼルダ転送ログ](../../output/rgds-3ds-independent/handheld-3ds-control/zelda-mono-report.json) · [単眼版のゼルダ転送ログ](../../output/rgds-3ds-independent/handheld-mono-control/zelda-mono-report.json)
+右目向けの転送先の集計にはGSPが指定した上下左右のフレームバッファと転送先の重なりを使った。右目側のデータ生成は、左目と下画面にも使う描画バッファに依存する。そのため、ゲームが要求するGPU命令を残し、物理LCDへ向けた立体視の表示処理を省く。 3DS対照のマリオカート7転送ログ[^3] · 単眼版のマリオカート7転送ログ[^4] · 3DS対照のゼルダ転送ログ[^5] · 単眼版のゼルダ転送ログ[^6]
 
-2DS設定でゲームを起動し、ステートを読まずにマリオカート7のキノピオサーキット紹介と、ゼルダのゲーム内ファイルからリンクの家の屋外まで進めた。短い追加記録で右目用転送をそれぞれ136回、181回確認した。エミュ側の右目映像の準備は両方とも0回だった。 [マリオカート7の起動時転送](../../output/rgds-3ds-independent/handheld-native-2ds/kart-cold-mono-report.json) · [ゼルダの起動時転送](../../output/rgds-3ds-independent/handheld-native-2ds/zelda-cold-mono-report.json)
+2DS設定でゲームを起動し、ステートを読まずにマリオカート7のキノピオサーキット紹介と、ゼルダのゲーム内ファイルからリンクの家の屋外まで進めた。短い追加記録で右目用転送をそれぞれ136回、181回確認した。エミュ側の右目映像の準備は両方とも0回だった。 マリオカート7の起動時転送[^7] · ゼルダの起動時転送[^8]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: マリオカート7実測（`output/rgds-3ds-independent/handheld-mono-cache/kart-report.json`）
+[^2]: ゼルダ実測（`output/rgds-3ds-independent/handheld-mono-cache/zelda-report.json`）
+[^3]: 3DS対照のマリオカート7転送ログ（`output/rgds-3ds-independent/handheld-3ds-control/kart-mono-report.json`）
+[^4]: 単眼版のマリオカート7転送ログ（`output/rgds-3ds-independent/handheld-mono-control/kart-mono-report.json`）
+[^5]: 3DS対照のゼルダ転送ログ（`output/rgds-3ds-independent/handheld-3ds-control/zelda-mono-report.json`）
+[^6]: 単眼版のゼルダ転送ログ（`output/rgds-3ds-independent/handheld-mono-control/zelda-mono-report.json`）
+[^7]: マリオカート7の起動時転送（`output/rgds-3ds-independent/handheld-native-2ds/kart-cold-mono-report.json`）
+[^8]: ゼルダの起動時転送（`output/rgds-3ds-independent/handheld-native-2ds/zelda-cold-mono-report.json`）

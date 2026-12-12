@@ -4,13 +4,13 @@
 
 ARM11ブロックを変換したときに、リンク前のAArch64命令列、変換に使ったゲスト命令、分岐とランタイム呼び出しの再配置情報を保存する。次回起動時は、実行ファイルのビルドID、CPU機能、変換設定、ゲスト命令の一致を確認し、新プロセスの実行領域で分岐とランタイム呼び出しを再リンクする。一致したブロックではIR生成とAArch64コード生成を省く。Fastmemや絶対ホストアドレスが残るブロックは通常のJITで処理する。 [キャッシュの実装](../../scripts/3ds-rgds-new/cpu-native-cache.h) · [Dynarmicへの組み込み](../../scripts/3ds-rgds-new/cpu-native-cache.py)
 
-CPU単体試験は、ARM・Thumb、条件分岐、呼び出しと復帰、メモリの読み書き、残り実行予算、コードの無効化を含む87出力を別プロセスで照合した。17ブロックを記録し、通常JITと再利用の結果が一致した。用途に合わないファイルモード、切り詰めたファイル、ビット反転したファイルは通常JITへ戻った。記録対象にない命令へ変更した場合も、照合で当該ブロックを退けた。 [CPU単体試験のログ](../../output/rgds-3ds-independent/native-cache-early-tests)
+CPU単体試験は、ARM・Thumb、条件分岐、呼び出しと復帰、メモリの読み書き、残り実行予算、コードの無効化を含む87出力を別プロセスで照合した。17ブロックを記録し、通常JITと再利用の結果が一致した。用途に合わないファイルモード、切り詰めたファイル、ビット反転したファイルは通常JITへ戻った。記録対象にない命令へ変更した場合も、照合で当該ブロックを退けた。 CPU単体試験のログ[^1]
 
 ## PICA別コア実行
 
 Vulkanのコマンドリスト処理をCPU3のワーカーで実行する。ワーカーがリストを処理している間、ゲストCPU側は完了を待ち、GSP割り込みが必要な箇所だけ元のスレッドで処理する。対照もゲストCPU側をCPU0〜2に制限し、CPU配置の差を抑えた。リスト処理の壁時計時間、ワーカーのCPU時間、ゲスト側の待機時間を計測する。 [PICAワーカーの実装](../../scripts/3ds-rgds-new/pica-worker.h)
 
-単独試験では、ワーカーがCPU3、元の呼び出しがCPU0〜2で、同じコアで実行されたジョブは0件だった。再通過の固定45 VBlankでゲーム進行は37.60→35.61Hz、10秒全体のゲーム速度は59.48→60.34%だった。再通過の330 VBlankサンプルでは4,040件のPICAコマンドリストをワーカーで処理した。ワーカーCPU時間は2.788秒、呼び出し側の受け渡しはGSP割り込みを含めて3.214秒だった。呼び出し側のPICAタイマーは通常時に同じスレッドのVulkan計測区間を控除し、別コア時はワーカー内のVulkan処理を含む待ち時間を計上する。 [PICA単独の実機比較](../../output/rgds-3ds-independent/pica-worker-zelda/summary.json)
+単独試験では、ワーカーがCPU3、元の呼び出しがCPU0〜2で、同じコアで実行されたジョブは0件だった。再通過の固定45 VBlankでゲーム進行は37.60→35.61Hz、10秒全体のゲーム速度は59.48→60.34%だった。再通過の330 VBlankサンプルでは4,040件のPICAコマンドリストをワーカーで処理した。ワーカーCPU時間は2.788秒、呼び出し側の受け渡しはGSP割り込みを含めて3.214秒だった。呼び出し側のPICAタイマーは通常時に同じスレッドのVulkan計測区間を控除し、別コア時はワーカー内のVulkan処理を含む待ち時間を計上する。 PICA単独の実機比較[^2]
 
 ## RGDS比較条件
 
@@ -18,13 +18,13 @@ Vulkanのコマンドリスト処理をCPU3のワーカーで実行する。ワ�
 
 キャッシュは事前の走行で作り、比較時はRGDSの`/run`に配置して起動から読み込んだ。計測対象は同じセーブ地点からのゲーム内の区間。SDからのキャッシュ読み込み時間はこの値に含まれない。
 
-記録では56,645ブロックを保存した。ファイルの21,532,416バイトのうち12,183,132バイトがAArch64機械語で、322,725件の再配置情報も含む。別プロセスへの持ち込み前後でSHA-256を照合した。固定45 VBlankの最初と最後から少し内側にあるCPU0のサンプルでは、15,360回のキャッシュ再リンクと0件のミスを観測した。区間全体のJIT生成は18,019→0ブロック、JIT変換・生成時間は33.84→0ms/VBlank、ゲスト進行は15.76→28.45Hzだった。描画要求は190.29→188.51件/VBlankだった。 [キャッシュの記録](../../output/rgds-3ds-independent/native-cache-pica-zelda/record/cache-capture.json) · [同一バイナリでの比較](../../output/rgds-3ds-independent/native-cache-pica-zelda/summary.json)
+記録では56,645ブロックを保存した。ファイルの21,532,416バイトのうち12,183,132バイトがAArch64機械語で、322,725件の再配置情報も含む。別プロセスへの持ち込み前後でSHA-256を照合した。固定45 VBlankの最初と最後から少し内側にあるCPU0のサンプルでは、15,360回のキャッシュ再リンクと0件のミスを観測した。区間全体のJIT生成は18,019→0ブロック、JIT変換・生成時間は33.84→0ms/VBlank、ゲスト進行は15.76→28.45Hzだった。描画要求は190.29→188.51件/VBlankだった。 キャッシュの記録[^3] · 同一バイナリでの比較[^4]
 
 同区間の総時間は63.46→35.15ms/VBlank、ゲストCPU区間は50.09→21.62ms/VBlankだった。生成時間を除いたゲスト実行・ランタイム区間は15.51→20.92ms/VBlankで、キャッシュ照合、再配置、実行領域への登録も含む。PICA区間は9.58→9.76ms/VBlank。等速に必要な約16.72ms/VBlankを超える時間が残った。
 
 ### 同一バイナリの四条件
 
-固定45 VBlankは最初の左入力を保持した区間、ゲーム速度・画面更新・PCM不足はその操作を含む10秒の取得窓から集計した。 [比較の生データ](../../output/rgds-3ds-independent/native-cache-pica-zelda/summary.json)
+固定45 VBlankは最初の左入力を保持した区間、ゲーム速度・画面更新・PCM不足はその操作を含む10秒の取得窓から集計した。 比較の生データ[^5]
 
 | CPU・PICAの条件 | 初回45 VBlankの進行 | 初回のゲーム速度 | 初回の上下LCD fps | 初回のPCM不足 |
 | --- | ---: | ---: | ---: | ---: |
@@ -46,8 +46,22 @@ Vulkanのコマンドリスト処理をCPU3のワーカーで実行する。ワ�
 
 通常レジスタ書き込みの最大64件を短いスナップショットに取り、CPU3で解析する。その間、元のスレッドは右目描画の判定を行う。適用直前に元のバイト列を再照合し、通常レジスタの書き込みだけを適用する。特殊コマンド、描画、割り込みは従来の順序で実行する。変更されたコマンドの拒否、特殊コマンドの境界、部分マスク書き込みと実際に実行が重なることを単体試験で確認した。 [並行解析の実装](../../scripts/3ds-rgds-new/pica-worker-prep.py) · [単体試験](../../scripts/3ds-rgds-new/pica-worker-prep-test.cpp)
 
-実機の再通過では、CPU3に4,220件を渡し、3,544リストの計8,936コマンドで解析結果を使った。ワーカーCPU時間は13.19ms、元のスレッドとの実測の重なりは5.54µs、元のスレッドの待機は325.92msだった。10秒全体のゲーム速度は初回47.77→47.45%、再通過62.48→60.85%。初回の固定45 VBlankは入力保持を超えたため、共通30 VBlankで比較した進行は12.36→13.48Hzだった。再通過の共通45 VBlankは36.87→34.81Hz。両LCDで画面取り違えはなく、全体の速度向上は確認できなかった。 [並行解析の実機比較](../../output/rgds-3ds-independent/pica-prep-zelda/summary.json)
+実機の再通過では、CPU3に4,220件を渡し、3,544リストの計8,936コマンドで解析結果を使った。ワーカーCPU時間は13.19ms、元のスレッドとの実測の重なりは5.54µs、元のスレッドの待機は325.92msだった。10秒全体のゲーム速度は初回47.77→47.45%、再通過62.48→60.85%。初回の固定45 VBlankは入力保持を超えたため、共通30 VBlankで比較した進行は12.36→13.48Hzだった。再通過の共通45 VBlankは36.87→34.81Hz。両LCDで画面取り違えはなく、全体の速度向上は確認できなかった。 並行解析の実機比較[^6]
 
 ## 実機の復帰と成果物
 
-通常利用のtest35のFEに復帰した。元のステート2件、対象ROM2本のSHA-256とSD上の全1,740件のROMパスを照合した。保存済みキャッシュは記録に使った同じバイナリを起動し、`RGDS_CPU_NATIVE_CACHE=use`と`RGDS_CPU_NATIVE_CACHE_PATH`で指定できる。キャッシュのファイルとディレクトリは実行ユーザーが所有し、キャッシュファイルは0600とする。記録には`RGDS_CPU_NATIVE_CACHE=record`を使う。 [最終の保存照合](../../output/rgds-3ds-independent/pica-prep-zelda/preserved-after.json) · [AArch64再利用・PICA別コアの試作ビルド](../../output/rgds-3ds-independent/plumos-3ds-native-pica) · [PICA並行解析の試作ビルド](../../output/rgds-3ds-independent/plumos-3ds-pica-prep)
+通常利用のtest35のFEに復帰した。元のステート2件、対象ROM2本のSHA-256とSD上の全1,740件のROMパスを照合した。保存済みキャッシュは記録に使った同じバイナリを起動し、`RGDS_CPU_NATIVE_CACHE=use`と`RGDS_CPU_NATIVE_CACHE_PATH`で指定できる。キャッシュのファイルとディレクトリは実行ユーザーが所有し、キャッシュファイルは0600とする。記録には`RGDS_CPU_NATIVE_CACHE=record`を使う。 最終の保存照合[^7] · AArch64再利用・PICA別コアの試作ビルド[^8] · PICA並行解析の試作ビルド[^9]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: CPU単体試験のログ（`output/rgds-3ds-independent/native-cache-early-tests`）
+[^2]: PICA単独の実機比較（`output/rgds-3ds-independent/pica-worker-zelda/summary.json`）
+[^3]: キャッシュの記録（`output/rgds-3ds-independent/native-cache-pica-zelda/record/cache-capture.json`）
+[^4]: 同一バイナリでの比較（`output/rgds-3ds-independent/native-cache-pica-zelda/summary.json`）
+[^5]: 比較の生データ（`output/rgds-3ds-independent/native-cache-pica-zelda/summary.json`）
+[^6]: 並行解析の実機比較（`output/rgds-3ds-independent/pica-prep-zelda/summary.json`）
+[^7]: 最終の保存照合（`output/rgds-3ds-independent/pica-prep-zelda/preserved-after.json`）
+[^8]: AArch64再利用・PICA別コアの試作ビルド（`output/rgds-3ds-independent/plumos-3ds-native-pica`）
+[^9]: PICA並行解析の試作ビルド（`output/rgds-3ds-independent/plumos-3ds-pica-prep`）

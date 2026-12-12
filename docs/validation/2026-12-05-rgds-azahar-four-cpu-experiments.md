@@ -2,35 +2,35 @@
 
 ## 比較条件
 
-test32を基準に、『ゼルダの伝説 神々のトライフォース2』の同じスロット1のコピーを各試行で一度読み込んだ。同じプロセス内で川沿いの境界を左右交互に7回通過した。MaliSX2 Vulkan、内部解像度1倍、上下の物理LCD、`Game 30 FPS: On`を使用した。再通過のFPSは3〜7回目の入力区間で、物理LCDのDRMフリップ数から通過ごとに求めた値の平均。ゲーム速度は同区間の仮想VBlankを59.8261 Hzと比較した。比較の基準は同じ計測コードを使う試験ごとに取った。[実機計測スクリプト](../../output/rgds-3ds-cpusplit/traverse.py)
+test32を基準に、『ゼルダの伝説 神々のトライフォース2』の同じスロット1のコピーを各試行で一度読み込んだ。同じプロセス内で川沿いの境界を左右交互に7回通過した。MaliSX2 Vulkan、内部解像度1倍、上下の物理LCD、`Game 30 FPS: On`を使用した。再通過のFPSは3〜7回目の入力区間で、物理LCDのDRMフリップ数から通過ごとに求めた値の平均。ゲーム速度は同区間の仮想VBlankを59.8261 Hzと比較した。比較の基準は同じ計測コードを使う試験ごとに取った。実機計測スクリプト[^1]
 
 ## 1. JIT生成コードの命令を減らす
 
-USB ADBで採取した再通過時のホストPC 2,802サンプルのうち、1,611件をJITが実際に生成したARM64コードと照合した。638件がゲストレジスタ状態の読み書き、194件が分岐、107件がゲストページテーブル読み出し、59件がNZCVへのアクセス、57件が浮動小数点命令の位置だった。数字はサンプル位置の件数で、各命令の単体の所要時間とは区別する。[命令の分類集計](../../output/rgds-3ds-cpusplit/micro-baseline-micro.json) · [サンプルの多い生成済みブロック](../../output/rgds-3ds-cpusplit/micro-baseline-hot-blocks.txt)
+USB ADBで採取した再通過時のホストPC 2,802サンプルのうち、1,611件をJITが実際に生成したARM64コードと照合した。638件がゲストレジスタ状態の読み書き、194件が分岐、107件がゲストページテーブル読み出し、59件がNZCVへのアクセス、57件が浮動小数点命令の位置だった。数字はサンプル位置の件数で、各命令の単体の所要時間とは区別する。命令の分類集計[^2] · サンプルの多い生成済みブロック[^3]
 
-同じJITブロック内で連続し、隣接するARMの汎用レジスタを対象とする2つの読み出し・書き出しを、ARM64の`LDP`／`STP`にまとめた。1回目のプロセス全体で、1,007組の読み出しと7,543組の書き出しを対にした。再通過の上LCDはプロファイル採取版の22.09fpsに対する23.61fpsで、再試験では23.82fpsだった。初回通過のJIT生成は各試行で約1.64秒だった。[1回目の測定結果](../../output/rgds-3ds-cpusplit/micro-pairs-split.json) · [再試験](../../output/rgds-3ds-cpusplit/micro-pairs-repeat-split.json)
+同じJITブロック内で連続し、隣接するARMの汎用レジスタを対象とする2つの読み出し・書き出しを、ARM64の`LDP`／`STP`にまとめた。1回目のプロセス全体で、1,007組の読み出しと7,543組の書き出しを対にした。再通過の上LCDはプロファイル採取版の22.09fpsに対する23.61fpsで、再試験では23.82fpsだった。初回通過のJIT生成は各試行で約1.64秒だった。1回目の測定結果[^4] · 再試験[^5]
 
-同じ実行ファイルでペア化を無効にした対照試行は上LCDが23.25fps、ゲーム速度78.2%だった。ペア化を有効にした2試行の差は上LCDで+0.36〜0.56fps、仮想VBlankあたりのゲスト実行時間は13.20msから12.99〜13.06msに短縮した。初回のゲーム速度は無効で33.7%、有効では34.8%と30.1%で、試行ごとにばらついた。[同じ実行ファイルでペア化を無効にした試行](../../output/rgds-3ds-cpusplit/micro-pairs-control-split.json)
+同じ実行ファイルでペア化を無効にした対照試行は上LCDが23.25fps、ゲーム速度78.2%だった。ペア化を有効にした2試行の差は上LCDで+0.36〜0.56fps、仮想VBlankあたりのゲスト実行時間は13.20msから12.99〜13.06msに短縮した。初回のゲーム速度は無効で33.7%、有効では34.8%と30.1%で、試行ごとにばらついた。同じ実行ファイルでペア化を無効にした試行[^6]
 
 ## 2. Dynarmic ARM64のディスパッチを短縮する
 
 A32の共通ディスパッチャへ、実行位置とCPU状態を表す完全な記述子を照合する1,024エントリーのキャッシュを追加した。ヒット時は生成済みコードへ直接分岐し、ミス時は既存の検索・生成経路を使う。ブロック無効化とキャッシュ全消去に合わせてエントリーを消す。停止理由とゲストサイクル数は分岐前に検査する。
 
-再通過中にC++側の `GetOrEmit` に当たったPCサンプルは63/2,802件から8/2,776件に減った。上LCDの平均は22.73fps、ゲーム速度は75.4%だった。[検索経路の実行位置集計](../../output/rgds-3ds-cpusplit/fast-dispatch-dispatcher-samples.json) · [7回分のFPS](../../output/rgds-3ds-cpusplit/fast-dispatch-split.json)
+再通過中にC++側の `GetOrEmit` に当たったPCサンプルは63/2,802件から8/2,776件に減った。上LCDの平均は22.73fps、ゲーム速度は75.4%だった。検索経路の実行位置集計[^7] · 7回分のFPS[^8]
 
 ## 3. Azahar SAのPGOとLTO
 
 ゲストCPUの実行補助、Dynarmicのコンパイラ、PICA、Vulkan、カーネル処理を含む主要18翻訳単位を対象にした。同じ場面を往復する計測版を実機で実行し、GCCのプロファイルを18ファイル回収した。部分LTOとPGOを併用した版と、同じ18翻訳単位を部分LTOだけでビルドした版を比較した。FPS比較には計測カウンターを組み込んだ学習版を含めない。
 
-同じ計測コードの基準版は再通過時に上LCDが24.02fpsだった。PGO＋部分LTOでは22.94fps、部分LTO単独では23.22fpsだった。初回通過中のJIT生成時間は基準1,636.76ms、PGO＋部分LTO 1,577.92ms、部分LTO単独1,652.00ms。PGO＋部分LTOは初回のゲーム速度を35.2%から37.8%に上げたが、再通過のゲーム速度は79.3%から76.5%に下がった。[基準版](../../output/rgds-3ds-cpusplit/native-build-control-split.json) · [PGO＋部分LTO](../../output/rgds-3ds-cpusplit/native-pgo-lto-split.json) · [部分LTO単独](../../output/rgds-3ds-cpusplit/native-lto-split.json)
+同じ計測コードの基準版は再通過時に上LCDが24.02fpsだった。PGO＋部分LTOでは22.94fps、部分LTO単独では23.22fpsだった。初回通過中のJIT生成時間は基準1,636.76ms、PGO＋部分LTO 1,577.92ms、部分LTO単独1,652.00ms。PGO＋部分LTOは初回のゲーム速度を35.2%から37.8%に上げたが、再通過のゲーム速度は79.3%から76.5%に下がった。基準版[^9] · PGO＋部分LTO[^10] · 部分LTO単独[^11]
 
 ## 4. ゲストCPUのコア別実行時間
 
 基準版の再通過計20.096秒で、コア0のゲスト実行が10.543秒、コア1が1.177秒だった。コア1のゲスト実行全体を他の処理と完全に重ねる試算では、上LCDは22.09fpsから約23.47fpsになる。試算にはカーネルの実行中CPUやページテーブルを同期するコストを含めていない。コア1の実行が全体の5.9%だったため、並列実行の実装は見送り、コア別の時計とページテーブル再設定を追加計測した。
 
-各コアのゲスト時計を累積計測した別の試行で、再通過時のアイドル割合はコア0が77.69%、コア1が96.01%だった。これは仮想CPUの時計で、ホストCPUが待機していた割合とは異なる。同じ区間でコア0のゲスト実行は11.023秒、コア1は1.220秒だった。このタイトルではコア2・3の実行は観測されなかった。[コア別の実行時間とアイドル割合](../../output/rgds-3ds-cpusplit/core-idle-accounted-micro.json)
+各コアのゲスト時計を累積計測した別の試行で、再通過時のアイドル割合はコア0が77.69%、コア1が96.01%だった。これは仮想CPUの時計で、ホストCPUが待機していた割合とは異なる。同じ区間でコア0のゲスト実行は11.023秒、コア1は1.220秒だった。このタイトルではコア2・3の実行は観測されなかった。コア別の実行時間とアイドル割合[^12]
 
-すでに使用しているページテーブルを選び直す場合、同じJITコンテキストの保存・復元だけを省く版では、再通過中に389,984回の保存・復元を省いた。上LCDはこの試験の基準22.83fpsから23.67fps、ゲスト実行・PICA・提出などを除いた主スレッドCPU時間は仮想VBlankあたり2.06msから1.93msだった。[同一ビルド・再利用無効](../../output/rgds-3ds-cpusplit/core-idle-split.json) · [再利用有効](../../output/rgds-3ds-cpusplit/core-context-split.json)
+すでに使用しているページテーブルを選び直す場合、同じJITコンテキストの保存・復元だけを省く版では、再通過中に389,984回の保存・復元を省いた。上LCDはこの試験の基準22.83fpsから23.67fps、ゲスト実行・PICA・提出などを除いた主スレッドCPU時間は仮想VBlankあたり2.06msから1.93msだった。同一ビルド・再利用無効[^13] · 再利用有効[^14]
 
 ## 比較結果
 
@@ -48,8 +48,31 @@ A32の共通ディスパッチャへ、実行位置とCPU状態を表す完全�
 | JITコンテキスト再利用有効 | 12.20／12.20fps | 34.2% | 23.67／23.77fps | 78.8% |
 | アイドル時計の累積計測 | 9.80／9.80fps | 35.3% | 23.22／23.27fps | 78.2% |
 
-試作の最高は再通過で上LCD 23.82fps、下LCD 23.77fps、ゲーム速度79.5%だった。再通過中の主スレッドCPU時間は、PGO・LTO比較用の基準版でゲストCPU実行63.9%、PICA処理24.2%。同版の再通過5回のJIT再生成は計15.30msだった。30fpsに達した試作はなく、初回通過のゲーム速度も全試行で38%未満だった。基準の測定にもばらつきがあるため、差の評価には各案の対照試行を使った。[比較表の元データ](../../output/rgds-3ds-cpusplit/four-experiments-comparison.txt)
+試作の最高は再通過で上LCD 23.82fps、下LCD 23.77fps、ゲーム速度79.5%だった。再通過中の主スレッドCPU時間は、PGO・LTO比較用の基準版でゲストCPU実行63.9%、PICA処理24.2%。同版の再通過5回のJIT再生成は計15.30msだった。30fpsに達した試作はなく、初回通過のゲーム速度も全試行で38%未満だった。基準の測定にもばらつきがあるため、差の評価には各案の対照試行を使った。比較表の元データ[^15]
 
 ## 上下LCDと保存データ
 
-比較した11試行、計77区間で物理LCDのフレームバッファを取得した。代表区間で上LCDにゲーム画面、下LCDに地図を確認した。23,616件の取得画像を照合し、既知の上LCDへの地図混入は0件だった。実機をtest32のFEに戻し、Azahar実行ファイル、元のスロット1、検証対象の3DS ROM 3本のSHA-256を照合した。SD上の既存ROM 1,740件のパスを確認し、試験用の一時ファイルを削除した。[再通過の上下LCD](../../output/rgds-3ds-cpusplit/core-context-5-overview.png) · [表示の照合結果](../../output/rgds-3ds-cpusplit/four-experiments-display.log) · [ファイルの照合結果](../../output/rgds-3ds-cpusplit/four-experiments-preservation.log)
+比較した11試行、計77区間で物理LCDのフレームバッファを取得した。代表区間で上LCDにゲーム画面、下LCDに地図を確認した。23,616件の取得画像を照合し、既知の上LCDへの地図混入は0件だった。実機をtest32のFEに戻し、Azahar実行ファイル、元のスロット1、検証対象の3DS ROM 3本のSHA-256を照合した。SD上の既存ROM 1,740件のパスを確認し、試験用の一時ファイルを削除した。再通過の上下LCD[^16] · 表示の照合結果[^17] · ファイルの照合結果[^18]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: 実機計測スクリプト（`output/rgds-3ds-cpusplit/traverse.py`）
+[^2]: 命令の分類集計（`output/rgds-3ds-cpusplit/micro-baseline-micro.json`）
+[^3]: サンプルの多い生成済みブロック（`output/rgds-3ds-cpusplit/micro-baseline-hot-blocks.txt`）
+[^4]: 1回目の測定結果（`output/rgds-3ds-cpusplit/micro-pairs-split.json`）
+[^5]: 再試験（`output/rgds-3ds-cpusplit/micro-pairs-repeat-split.json`）
+[^6]: 同じ実行ファイルでペア化を無効にした試行（`output/rgds-3ds-cpusplit/micro-pairs-control-split.json`）
+[^7]: 検索経路の実行位置集計（`output/rgds-3ds-cpusplit/fast-dispatch-dispatcher-samples.json`）
+[^8]: 7回分のFPS（`output/rgds-3ds-cpusplit/fast-dispatch-split.json`）
+[^9]: 基準版（`output/rgds-3ds-cpusplit/native-build-control-split.json`）
+[^10]: PGO＋部分LTO（`output/rgds-3ds-cpusplit/native-pgo-lto-split.json`）
+[^11]: 部分LTO単独（`output/rgds-3ds-cpusplit/native-lto-split.json`）
+[^12]: コア別の実行時間とアイドル割合（`output/rgds-3ds-cpusplit/core-idle-accounted-micro.json`）
+[^13]: 同一ビルド・再利用無効（`output/rgds-3ds-cpusplit/core-idle-split.json`）
+[^14]: 再利用有効（`output/rgds-3ds-cpusplit/core-context-split.json`）
+[^15]: 比較表の元データ（`output/rgds-3ds-cpusplit/four-experiments-comparison.txt`）
+[^16]: 再通過の上下LCD（`output/rgds-3ds-cpusplit/core-context-5-overview.png`）
+[^17]: 表示の照合結果（`output/rgds-3ds-cpusplit/four-experiments-display.log`）
+[^18]: ファイルの照合結果（`output/rgds-3ds-cpusplit/four-experiments-preservation.log`）

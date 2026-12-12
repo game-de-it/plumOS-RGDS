@@ -29,4 +29,11 @@ PICAのレンダーターゲット、深度・ステンシル、テクスチャ�
 
 有効時のVulkan送信回数は1ゲストVBlankあたり約15%と約25%減った。1ゲストVBlankあたりのレンダーパス開始回数はいずれも0.01回未満の差だった。有効試行で観測した描画省略数は両方とも0件で、ゲーム速度は両方とも低下した。LCD提示の目標値とゲームの等速動作を同時に達成する条件は得られなかった。
 
-有効試行の各601件のLCDサンプルでは両画面に黒画面がなく、下LCDの既知の地図・順位欄のパターンと一致した。ゼルダで以前に発生した下画面の地図が上LCDに出る症状も、このサンプルでは検出されなかった。試験前後に元のtest35の起動ファイルとステートを照合した。[マリオカート7の実測](../../output/rgds-3ds-independent/rebuilt-combined-lcd30/kart-report.json) · [ゼルダの実測](../../output/rgds-3ds-independent/rebuilt-combined-lcd30/zelda-report.json)
+有効試行の各601件のLCDサンプルでは両画面に黒画面がなく、下LCDの既知の地図・順位欄のパターンと一致した。ゼルダで以前に発生した下画面の地図が上LCDに出る症状も、このサンプルでは検出されなかった。試験前後に元のtest35の起動ファイルとステートを照合した。マリオカート7の実測[^1] · ゼルダの実測[^2]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: マリオカート7の実測（`output/rgds-3ds-independent/rebuilt-combined-lcd30/kart-report.json`）
+[^2]: ゼルダの実測（`output/rgds-3ds-independent/rebuilt-combined-lcd30/zelda-report.json`）

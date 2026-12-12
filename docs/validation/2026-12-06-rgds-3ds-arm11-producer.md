@@ -12,15 +12,15 @@ PICAが受け取ったコマンドリストと入れ子になったリストの�
 
 ## マリオカート7のレース
 
-レースの先頭60仮想VBlankでは、描画リストを書いたと特定したブロックにCPUサンプル1,489件中26件が入り、0.433ms/VBlankだった。そのうちリスト外への書き込みや別の副作用が観測されたブロックは0.233ms/VBlank。10秒窓では405仮想VBlankに対して164件、0.405ms/VBlankだった。サンプリング周期はエミュレーションスレッドのCPU時間で1ms、サンプルの取りこぼしは0件。 [CPU時間の集計結果](../../output/rgds-3ds-independent/producer-profile/attribution.json)
+レースの先頭60仮想VBlankでは、描画リストを書いたと特定したブロックにCPUサンプル1,489件中26件が入り、0.433ms/VBlankだった。そのうちリスト外への書き込みや別の副作用が観測されたブロックは0.233ms/VBlank。10秒窓では405仮想VBlankに対して164件、0.405ms/VBlankだった。サンプリング周期はエミュレーションスレッドのCPU時間で1ms、サンプルの取りこぼしは0件。 CPU時間の集計結果[^1]
 
-レースの詳細トレース3仮想VBlankでは、提出された311範囲の延べ572,128バイト中265,840バイトをARM11の書き込みに対応付けた。最上位リストの提出範囲では24,016/28,688バイト（83.7%）を対応付けた。特定した175ブロックのうち81ブロックはリスト外にも書き込み、64ブロックのリスト外出力を別のゲスト基本ブロックが後で読んだ。うち2ブロックの出力は別のゲストスレッドからも読まれた。 [書き込み元と後続読み出しの集計](../../output/rgds-3ds-independent/producer-writes/kart/provenance.json)
+レースの詳細トレース3仮想VBlankでは、提出された311範囲の延べ572,128バイト中265,840バイトをARM11の書き込みに対応付けた。最上位リストの提出範囲では24,016/28,688バイト（83.7%）を対応付けた。特定した175ブロックのうち81ブロックはリスト外にも書き込み、64ブロックのリスト外出力を別のゲスト基本ブロックが後で読んだ。うち2ブロックの出力は別のゲストスレッドからも読まれた。 書き込み元と後続読み出しの集計[^2]
 
 ## ゼルダのスクロール
 
-再通過の左入力から1.284〜3.038秒の45仮想VBlankを採用した。物理LCDの連続画像でスクロールを確認した。この間に得たCPUサンプル1,469件中24件が、描画リストを書いたと特定したブロックに入った。0.533ms/VBlankのうち、リスト外への書き込みや別の副作用が観測されたブロックは0.378ms/VBlank。240仮想VBlankの連続区間では0.504ms/VBlankだった。サンプルの取りこぼしは0件。 [物理LCDの連続画像](../../output/rgds-3ds-independent/producer-profile/zelda/zelda-repeat-01/repeat-left-250ms.png) · [CPU時間の集計結果](../../output/rgds-3ds-independent/producer-profile/attribution.json)
+再通過の左入力から1.284〜3.038秒の45仮想VBlankを採用した。物理LCDの連続画像でスクロールを確認した。この間に得たCPUサンプル1,469件中24件が、描画リストを書いたと特定したブロックに入った。0.533ms/VBlankのうち、リスト外への書き込みや別の副作用が観測されたブロックは0.378ms/VBlank。240仮想VBlankの連続区間では0.504ms/VBlankだった。サンプルの取りこぼしは0件。 物理LCDの連続画像[^3] · CPU時間の集計結果[^4]
 
-詳細トレースは、初回左入力直後の3仮想VBlankで読み書き、再通過のスクロールを含む18仮想VBlankで書き込みを記録した。再通過では最上位の208リストの提出範囲565,696バイトすべてをARM11の書き込みに対応付けた。入れ子リストでは1,282,216/6,335,232バイト（20.2%）を対応付けた。計159ブロックのうち85ブロックはリスト外にも書き込んだ。初回のトレースでは61ブロックのリスト外出力が別の基本ブロックから読まれ、うち8ブロックでは別のゲストスレッドによる読み出しも観測した。 [初回の読み書き](../../output/rgds-3ds-independent/producer-writes/zelda/provenance.json) · [再通過の書き込み](../../output/rgds-3ds-independent/producer-writes-zelda-scroll/zelda/provenance.json) · [トレース中の物理LCD](../../output/rgds-3ds-independent/producer-writes-zelda-scroll/zelda/zelda-repeat-01/warm-left-300ms.png)
+詳細トレースは、初回左入力直後の3仮想VBlankで読み書き、再通過のスクロールを含む18仮想VBlankで書き込みを記録した。再通過では最上位の208リストの提出範囲565,696バイトすべてをARM11の書き込みに対応付けた。入れ子リストでは1,282,216/6,335,232バイト（20.2%）を対応付けた。計159ブロックのうち85ブロックはリスト外にも書き込んだ。初回のトレースでは61ブロックのリスト外出力が別の基本ブロックから読まれ、うち8ブロックでは別のゲストスレッドによる読み出しも観測した。 初回の読み書き[^5] · 再通過の書き込み[^6] · トレース中の物理LCD[^7]
 
 ## コマンド生成前の間引き
 
@@ -30,7 +30,7 @@ GSPに届く時点で描画リストの書き込みは完了している。生�
 
 ## 詳細ログを止めたときの画面・速度・音声
 
-同一バイナリでリストの詳細ログとperf採取をオフにし、描画を間引かない状態で各操作を繰り返した。ゼルダの再通過の最初の45仮想VBlankで、ログありではPICAコマンド消費が21.069ms/VBlank、ログとサンプラーを止めると8.048ms/VBlankだった。リストの詳細ログの量はタイトル間で異なり、ゲーム速度と画面更新には詳細ログを止めた試行の値を使う。 [詳細ログあり](../../output/rgds-3ds-independent/producer-profile/summary.json) · [詳細ログを止めた対照試行](../../output/rgds-3ds-independent/producer-control/summary.json)
+同一バイナリでリストの詳細ログとperf採取をオフにし、描画を間引かない状態で各操作を繰り返した。ゼルダの再通過の最初の45仮想VBlankで、ログありではPICAコマンド消費が21.069ms/VBlank、ログとサンプラーを止めると8.048ms/VBlankだった。リストの詳細ログの量はタイトル間で異なり、ゲーム速度と画面更新には詳細ログを止めた試行の値を使う。 詳細ログあり[^8] · 詳細ログを止めた対照試行[^9]
 
 | 10秒窓 | 上／下LCDの更新FPS | 仮想VBlank/秒 | ゲーム速度 | PCM不足分の補完率 |
 | --- | ---: | ---: | ---: | ---: |
@@ -38,8 +38,25 @@ GSPに届く時点で描画リストの書き込みは完了している。生�
 | ゼルダの初回 | 23.435／23.438 | 28.737 | 48.03% | 14.780% |
 | ゼルダの再通過 | 29.721／29.676 | 35.448 | 59.25% | 0.367% |
 
-両作とも上LCDにゲーム画面、下LCDに地図やHUDを表示した。ゼルダのスクロールでも既知の地図混入の画像パターンは0件で、両作に黒画面はなかった。ALSAの状態サンプルにXRUNは0件だった。PCM補完率は、DSPから実際の音声サンプルが不足して直前の値を保持した割合。ゲーム速度は仮想VBlankの進みから求めた。物理LCDの更新が30fpsに近づいた試行でも、等速のゲーム進行は達成していない。 [マリオカート7の上下LCD](../../output/rgds-3ds-independent/producer-control/kart/kart-lcd-contact.png) · [ゼルダ再通過の上下LCD](../../output/rgds-3ds-independent/producer-control/zelda/zelda-repeat-01/zelda-lcd-contact.png)
+両作とも上LCDにゲーム画面、下LCDに地図やHUDを表示した。ゼルダのスクロールでも既知の地図混入の画像パターンは0件で、両作に黒画面はなかった。ALSAの状態サンプルにXRUNは0件だった。PCM補完率は、DSPから実際の音声サンプルが不足して直前の値を保持した割合。ゲーム速度は仮想VBlankの進みから求めた。物理LCDの更新が30fpsに近づいた試行でも、等速のゲーム進行は達成していない。 マリオカート7の上下LCD[^10] · ゼルダ再通過の上下LCD[^11]
 
 ## 実機の復帰と保存データ
 
-テスト用のバインドマウントを解除し、SD上のtest35のFEに復帰した。元のステート2件と検証対象ROM2本のSHA-256、SD上の既存ROM1,740件のパスを試験前後で照合した。 [対照試行後の照合](../../output/rgds-3ds-independent/producer-control/preserved-after.json)
+テスト用のバインドマウントを解除し、SD上のtest35のFEに復帰した。元のステート2件と検証対象ROM2本のSHA-256、SD上の既存ROM1,740件のパスを試験前後で照合した。 対照試行後の照合[^12]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: CPU時間の集計結果（`output/rgds-3ds-independent/producer-profile/attribution.json`）
+[^2]: 書き込み元と後続読み出しの集計（`output/rgds-3ds-independent/producer-writes/kart/provenance.json`）
+[^3]: 物理LCDの連続画像（`output/rgds-3ds-independent/producer-profile/zelda/zelda-repeat-01/repeat-left-250ms.png`）
+[^4]: CPU時間の集計結果（`output/rgds-3ds-independent/producer-profile/attribution.json`）
+[^5]: 初回の読み書き（`output/rgds-3ds-independent/producer-writes/zelda/provenance.json`）
+[^6]: 再通過の書き込み（`output/rgds-3ds-independent/producer-writes-zelda-scroll/zelda/provenance.json`）
+[^7]: トレース中の物理LCD（`output/rgds-3ds-independent/producer-writes-zelda-scroll/zelda/zelda-repeat-01/warm-left-300ms.png`）
+[^8]: 詳細ログあり（`output/rgds-3ds-independent/producer-profile/summary.json`）
+[^9]: 詳細ログを止めた対照試行（`output/rgds-3ds-independent/producer-control/summary.json`）
+[^10]: マリオカート7の上下LCD（`output/rgds-3ds-independent/producer-control/kart/kart-lcd-contact.png`）
+[^11]: ゼルダ再通過の上下LCD（`output/rgds-3ds-independent/producer-control/zelda/zelda-repeat-01/zelda-lcd-contact.png`）
+[^12]: 対照試行後の照合（`output/rgds-3ds-independent/producer-control/preserved-after.json`）

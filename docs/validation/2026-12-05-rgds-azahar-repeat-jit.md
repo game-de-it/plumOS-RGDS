@@ -2,7 +2,7 @@
 
 ## test32での7回の通過
 
-RGDSのUSB ADB経由で、保存されたゼルダのスロット1を試験領域に複製した。test32と同じ実装にJIT計測を加え、ステートを1回だけ読み込んだ後、同一プロセス内で左・右へ交互に7回通過した。上下LCDはMaliSX2 Vulkan、内部解像度1倍、`Game 30 FPS: On`。最初の左入力は約3.25秒、以降は約4秒。通過位置と上下の表示は連続キャプチャと終了時の画像で確認した。[3回目の左移動](../../output/rgds-3ds-jitpass/baseline-3-overview.png) · [7回目の左移動](../../output/rgds-3ds-jitpass/baseline-7-overview.png)
+RGDSのUSB ADB経由で、保存されたゼルダのスロット1を試験領域に複製した。test32と同じ実装にJIT計測を加え、ステートを1回だけ読み込んだ後、同一プロセス内で左・右へ交互に7回通過した。上下LCDはMaliSX2 Vulkan、内部解像度1倍、`Game 30 FPS: On`。最初の左入力は約3.25秒、以降は約4秒。通過位置と上下の表示は連続キャプチャと終了時の画像で確認した。3回目の左移動[^1] · 7回目の左移動[^2]
 
 JIT生成時間はARMの基本ブロックがキャッシュに無かったときの、IR生成からAArch64コード生成の終了までに使用した実時間。JITと実機フリップは共通の単調時計で合わせた。FPSはスティックを入れている区間の物理LCDの実フリップ数から求めた。
 
@@ -16,13 +16,13 @@ JIT生成時間はARMの基本ブロックがキャッシュに無かったと�
 | 6 | 右 | 0 | 0.00 | 24.62 / 24.62 |
 | 7 | 左 | 0 | 0.00 | 23.90 / 23.90 |
 
-[7回の計測データ](../../output/rgds-3ds-jitpass/baseline-summary.json) · [DynarmicのJIT検索と生成処理](https://github.com/azahar-emu/dynarmic/blob/a46601580d5512d324104f985b5f0209dc980ddc/src/dynarmic/backend/arm64/address_space.cpp)
+7回の計測データ[^3] · [DynarmicのJIT検索と生成処理](https://github.com/azahar-emu/dynarmic/blob/a46601580d5512d324104f985b5f0209dc980ddc/src/dynarmic/backend/arm64/address_space.cpp)
 
 ## JIT生成が終わった後の負荷
 
-7回目はJIT生成が0件で、上側に提出された有効描画は97件、実際の上LCDフリップは96件だった。約4秒に197回の仮想VBlankが進んだ。計測試験全体で、再通過5回の主スレッドCPU使用率は平均94.8%で、CPU周波数は1.992 GHz。GPU使用率の中央値は66%。7回目のCPU実行位置サンプル664件のうち409件は動的に生成された実行領域に集まった。再通過時はキャッシュ済みのゲストCPUコードとPICAコマンドの処理が負荷を占めている。[CPUサンプルの集計](../../output/rgds-3ds-jitpass/warm-cpu-profile.txt)
+7回目はJIT生成が0件で、上側に提出された有効描画は97件、実際の上LCDフリップは96件だった。約4秒に197回の仮想VBlankが進んだ。計測試験全体で、再通過5回の主スレッドCPU使用率は平均94.8%で、CPU周波数は1.992 GHz。GPU使用率の中央値は66%。7回目のCPU実行位置サンプル664件のうち409件は動的に生成された実行領域に集まった。再通過時はキャッシュ済みのゲストCPUコードとPICAコマンドの処理が負荷を占めている。CPUサンプルの集計[^4]
 
-配布済みのtest32を使った別の往復でも、Azahar主スレッドの待機位置を4,187回サンプリングした。内訳の上位は `0` 3908, `futex_wait_queue` 279 だった。`0` はカーネルの待機位置が観測されなかったサンプルを示す。[待機サンプルの集計](../../output/rgds-3ds-jitpass/wait-summary.json)
+配布済みのtest32を使った別の往復でも、Azahar主スレッドの待機位置を4,187回サンプリングした。内訳の上位は `0` 3908, `futex_wait_queue` 279 だった。`0` はカーネルの待機位置が観測されなかったサンプルを示す。待機サンプルの集計[^5]
 
 次の比較は各ビルドでステートを1度読み込んだ後の3〜7回目の平均。3回に1回の描画は負荷を切り分けるための比較設定で、上下LCDはその条件での実フリップ数。
 
@@ -34,8 +34,20 @@ JIT生成時間はARMの基本ブロックがキャッシュに無かったと�
 | 描画を3回に1回 | 15.55 | 46.39 | 42% |
 | ARM64 ページテーブルのアドレス計算短縮 | 23.63 | 46.86 | 65% |
 
-RAM参照のアドレス計算を1命令短縮した試作では、元のステートから同じように7回通過し、上下LCDへの地図の混入は再現しなかった。再通過の上LCDは平均23.63fpsで、test32の23.72fpsと同程度だった。ゲストCPUクロック、PICAとJIT検索の処理、追加の描画間引きの比較にも、再通過を通じて再現する30fps相当の改善がなかった。試験用バイナリのバインドマウントを解除し、実機の配布環境をtest32に戻した。 [メモリアクセス試作の実測](../../output/rgds-3ds-jitpass/offset-summary.json)
+RAM参照のアドレス計算を1命令短縮した試作では、元のステートから同じように7回通過し、上下LCDへの地図の混入は再現しなかった。再通過の上LCDは平均23.63fpsで、test32の23.72fpsと同程度だった。ゲストCPUクロック、PICAとJIT検索の処理、追加の描画間引きの比較にも、再通過を通じて再現する30fps相当の改善がなかった。試験用バイナリのバインドマウントを解除し、実機の配布環境をtest32に戻した。 メモリアクセス試作の実測[^6]
 
 ## 元のステートとSD上のROM
 
-試験の入出力には一時領域を使用した。元のスロット1のSHA-256、SD上の全1,740件のROMのパスと3DSの3本のSHA-256が一致した。[保存データとROMの照合](../../output/rgds-3ds-jitpass/preservation.log)
+試験の入出力には一時領域を使用した。元のスロット1のSHA-256、SD上の全1,740件のROMのパスと3DSの3本のSHA-256が一致した。保存データとROMの照合[^7]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: 3回目の左移動（`output/rgds-3ds-jitpass/baseline-3-overview.png`）
+[^2]: 7回目の左移動（`output/rgds-3ds-jitpass/baseline-7-overview.png`）
+[^3]: 7回の計測データ（`output/rgds-3ds-jitpass/baseline-summary.json`）
+[^4]: CPUサンプルの集計（`output/rgds-3ds-jitpass/warm-cpu-profile.txt`）
+[^5]: 待機サンプルの集計（`output/rgds-3ds-jitpass/wait-summary.json`）
+[^6]: メモリアクセス試作の実測（`output/rgds-3ds-jitpass/offset-summary.json`）
+[^7]: 保存データとROMの照合（`output/rgds-3ds-jitpass/preservation.log`）

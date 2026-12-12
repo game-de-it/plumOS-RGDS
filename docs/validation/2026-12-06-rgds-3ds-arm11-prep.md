@@ -12,11 +12,11 @@ CPU時間は詳細なメモリ・コマンドトレースを無効にした別�
 
 マリオカート7のレース先頭60仮想VBlankでCPUサンプルを1,990件取得した。ゲストコードと照合できた811件は10.138ms/VBlank相当。このうち描画状態・リストを書いたブロックが0.500ms、書き込みに先行するメモリ依存を確認できたブロックが0.213msだった。描画とのつながりを特定できなかったブロックは9.425msで、そのうち2.988msに、別のゲスト処理による読み出しが見つかった。
 
-レースの詳細トレースは6仮想VBlankを完走した。描画状態の提出範囲は1,004,572バイトのうち532,680バイトをARM11の書き込みと照合した。PICAの頂点入力1,323範囲とインデックス入力1,152範囲では、トレース中のARM11書き込みとの一致は0件だった。記録を開始する前に用意されたバッファやゲスト外の転送も使用されるため、頂点準備のCPU時間をこの結果だけで求めることはできない。 [マリオカート7のメモリ照合](../../output/rgds-3ds-independent/arm11-prep-trace-kart/kart/prep-provenance.json)
+レースの詳細トレースは6仮想VBlankを完走した。描画状態の提出範囲は1,004,572バイトのうち532,680バイトをARM11の書き込みと照合した。PICAの頂点入力1,323範囲とインデックス入力1,152範囲では、トレース中のARM11書き込みとの一致は0件だった。記録を開始する前に用意されたバッファやゲスト外の転送も使用されるため、頂点準備のCPU時間をこの結果だけで求めることはできない。 マリオカート7のメモリ照合[^1]
 
-ゼルダのスクロール再通過は、物理LCDに表示されたカメラ移動を含む左入力から1.420〜2.839秒の45仮想VBlankで比較した。CPUサンプル1,642件のうち851件をゲストコードに照合し、14.183ms/VBlank相当だった。描画状態・リストを書いたブロックが0.450ms、その書き込みに先行するメモリ依存を確認できたブロックが0.267ms、描画とのつながりを特定できなかったブロックは13.467msだった。 [スクロールを含むCPU採取区間の上下LCD](../../output/rgds-3ds-independent/arm11-prep-profile/zelda/zelda-repeat-01/zelda-pmu-scroll-contact.png) · [両作のCPU時間集計](../../output/rgds-3ds-independent/arm11-prep-profile/prep-attribution-crossing.json)
+ゼルダのスクロール再通過は、物理LCDに表示されたカメラ移動を含む左入力から1.420〜2.839秒の45仮想VBlankで比較した。CPUサンプル1,642件のうち851件をゲストコードに照合し、14.183ms/VBlank相当だった。描画状態・リストを書いたブロックが0.450ms、その書き込みに先行するメモリ依存を確認できたブロックが0.267ms、描画とのつながりを特定できなかったブロックは13.467msだった。 スクロールを含むCPU採取区間の上下LCD[^2] · 両作のCPU時間集計[^3]
 
-ゼルダは対岸付近の読み書きに加え、元のステートを一度読み込み、実際にカメラが境界を越える8仮想VBlankを取り直した。詳細トレース中は左入力開始から約4.05〜6.01秒にスクロールが表示された。描画状態の提出範囲2,980,280バイトのうち543,784バイトをARM11の書き込みと照合した。頂点1,692範囲とインデックス1,188範囲へのARM11書き込みは、この記録でも一致0件だった。 [カメラ移動中の上下LCD](../../output/rgds-3ds-independent/arm11-prep-trace-crossing/zelda/zelda-crossing-trace-contact.png) · [カメラ移動中のメモリ照合](../../output/rgds-3ds-independent/arm11-prep-trace-crossing/zelda/prep-provenance.json)
+ゼルダは対岸付近の読み書きに加え、元のステートを一度読み込み、実際にカメラが境界を越える8仮想VBlankを取り直した。詳細トレース中は左入力開始から約4.05〜6.01秒にスクロールが表示された。描画状態の提出範囲2,980,280バイトのうち543,784バイトをARM11の書き込みと照合した。頂点1,692範囲とインデックス1,188範囲へのARM11書き込みは、この記録でも一致0件だった。 カメラ移動中の上下LCD[^4] · カメラ移動中のメモリ照合[^5]
 
 | ゲスト基本ブロックのCPU時間推定 | マリオカート7のレース | ゼルダのスクロール再通過 |
 | --- | ---: | ---: |
@@ -28,15 +28,15 @@ CPU時間は詳細なメモリ・コマンドトレースを無効にした別�
 
 ## 共通処理の試作
 
-ゼルダの従来の再通過のCPUサンプルを、ゲストのブロック・終端・コードサイズが一致する既存AArch64コードと対応付けた。照合できた557件のうち241件がJIT内のゲストレジスタ状態の読み書き、44件がページテーブルからの読み出し、16件がNZCVの読み書きだった。コードの位置が一致したサンプル数で、命令単体の実行時間を表す値とは区別した。最多だったゲストレジスタ状態の読み書きに対し、同じJITブロックで隣接する汎用レジスタへの連続した読み出し・書き込みをAArch64のLDP・STPへまとめる既存の方法を今回の計測用ベースへ移した。AArch64の実JIT試験で128条件の積・加算・排他的論理和の結果が一致し、変更をオンにするとゲストレジスタ領域を対象としたペア命令が生成された。 [AArch64命令の照合](../../output/rgds-3ds-independent/producer-profile/zelda/scroll-opcode-crosscheck.json) · [レジスタアクセスの組み合わせ](../../scripts/3ds-rgds-new/arm11-register-pair.py) · [実JIT試験](../../output/rgds-3ds-independent/arm11-flag-smoke/pairs-opt.txt)
+ゼルダの従来の再通過のCPUサンプルを、ゲストのブロック・終端・コードサイズが一致する既存AArch64コードと対応付けた。照合できた557件のうち241件がJIT内のゲストレジスタ状態の読み書き、44件がページテーブルからの読み出し、16件がNZCVの読み書きだった。コードの位置が一致したサンプル数で、命令単体の実行時間を表す値とは区別した。最多だったゲストレジスタ状態の読み書きに対し、同じJITブロックで隣接する汎用レジスタへの連続した読み出し・書き込みをAArch64のLDP・STPへまとめる既存の方法を今回の計測用ベースへ移した。AArch64の実JIT試験で128条件の積・加算・排他的論理和の結果が一致し、変更をオンにするとゲストレジスタ領域を対象としたペア命令が生成された。 AArch64命令の照合[^6] · [レジスタアクセスの組み合わせ](../../scripts/3ds-rgds-new/arm11-register-pair.py) · 実JIT試験[^7]
 
-ARM11の条件付き命令と条件分岐のうち、CPSRの1ビットだけで成立が決まる8条件では、JITがホストのNZCVへ全フラグを設定する代わりに、そのビットのテストを生成する。複数ビットの条件は従来経路を使用する。AArch64で動かした実際のDynarmic JITに対して、ARM/Thumb各14条件とCPSRの16通りを、変更のオン・オフそれぞれで試し、448件の分岐結果とゲストフラグが一致した。 [条件判定の試作](../../scripts/3ds-rgds-new/arm11-flag-test.py) · [条件判定の確認結果](../../output/rgds-3ds-independent/arm11-flag-smoke/optimized.txt)
+ARM11の条件付き命令と条件分岐のうち、CPSRの1ビットだけで成立が決まる8条件では、JITがホストのNZCVへ全フラグを設定する代わりに、そのビットのテストを生成する。複数ビットの条件は従来経路を使用する。AArch64で動かした実際のDynarmic JITに対して、ARM/Thumb各14条件とCPSRの16通りを、変更のオン・オフそれぞれで試し、448件の分岐結果とゲストフラグが一致した。 [条件判定の試作](../../scripts/3ds-rgds-new/arm11-flag-test.py) · 条件判定の確認結果[^8]
 
 すでに実行中のスレッドが再選択された場合、Readyキューへの同じ項目の追加・削除と、内容が同じARM/VFPのレジスタ配列の再コピーを省いた。排他モニターのクリア、実行時刻、コンテキスト保存、ウェイクアップの処理、TLS、CPSR/FPSCRの正規化は従来経路と同じ動作を保つ。スレッドの状態と選択先を変えた21条件のホスト試験で、従来経路と状態が一致した。いずれの試作もタイトルIDを参照しない。 [再選択の試作](../../scripts/3ds-rgds-new/arm11-reselect.py)
 
 ## ADBでの性能比較
 
-同一バイナリで、すべて無効、レジスタのペア化のみ、3変更を併用の3条件を測った。この比較ではperfサンプラーとリストの詳細ログを無効にした。レースの連続60仮想VBlankと、ゼルダ再通過の連続45仮想VBlankを比較した。ゼルダは3条件とも物理LCDの連続画像に同じスクロールが含まれることを確認した。 [対照](../../output/rgds-3ds-independent/arm11-cpu-control/summary.json) · [ペア化のみ](../../output/rgds-3ds-independent/arm11-cpu-pair/summary.json) · [3変更併用](../../output/rgds-3ds-independent/arm11-cpu-combined/summary.json) · [ゼルダ併用時の上下LCD](../../output/rgds-3ds-independent/arm11-cpu-combined/zelda/zelda-repeat-01/zelda-left-motion.png)
+同一バイナリで、すべて無効、レジスタのペア化のみ、3変更を併用の3条件を測った。この比較ではperfサンプラーとリストの詳細ログを無効にした。レースの連続60仮想VBlankと、ゼルダ再通過の連続45仮想VBlankを比較した。ゼルダは3条件とも物理LCDの連続画像に同じスクロールが含まれることを確認した。 対照[^9] · ペア化のみ[^10] · 3変更併用[^11] · ゼルダ併用時の上下LCD[^12]
 
 | 固定区間 | 条件 | 総時間 ms/VBlank | ゲスト実行 ms/VBlank | スケジューラ ms/VBlank |
 | --- | --- | ---: | ---: | ---: |
@@ -65,4 +65,22 @@ ARM11の条件付き命令と条件分岐のうち、CPSRの1ビットだけで�
 
 ## 保存データと実機の復帰
 
-全7キャンペーンの前後で、元のステート2件、検証対象ROM2本、導入済みAzaharとランチャーのSHA-256、およびSD上の既存ROM1,740件のパスを照合した。実機はtest35のFEに復帰し、Azaharの停止と一時試験領域の撤去を確認した。 [最後の照合結果](../../output/rgds-3ds-independent/arm11-prep-trace-crossing/preserved-after.json)
+全7キャンペーンの前後で、元のステート2件、検証対象ROM2本、導入済みAzaharとランチャーのSHA-256、およびSD上の既存ROM1,740件のパスを照合した。実機はtest35のFEに復帰し、Azaharの停止と一時試験領域の撤去を確認した。 最後の照合結果[^13]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: マリオカート7のメモリ照合（`output/rgds-3ds-independent/arm11-prep-trace-kart/kart/prep-provenance.json`）
+[^2]: スクロールを含むCPU採取区間の上下LCD（`output/rgds-3ds-independent/arm11-prep-profile/zelda/zelda-repeat-01/zelda-pmu-scroll-contact.png`）
+[^3]: 両作のCPU時間集計（`output/rgds-3ds-independent/arm11-prep-profile/prep-attribution-crossing.json`）
+[^4]: カメラ移動中の上下LCD（`output/rgds-3ds-independent/arm11-prep-trace-crossing/zelda/zelda-crossing-trace-contact.png`）
+[^5]: カメラ移動中のメモリ照合（`output/rgds-3ds-independent/arm11-prep-trace-crossing/zelda/prep-provenance.json`）
+[^6]: AArch64命令の照合（`output/rgds-3ds-independent/producer-profile/zelda/scroll-opcode-crosscheck.json`）
+[^7]: 実JIT試験（`output/rgds-3ds-independent/arm11-flag-smoke/pairs-opt.txt`）
+[^8]: 条件判定の確認結果（`output/rgds-3ds-independent/arm11-flag-smoke/optimized.txt`）
+[^9]: 対照（`output/rgds-3ds-independent/arm11-cpu-control/summary.json`）
+[^10]: ペア化のみ（`output/rgds-3ds-independent/arm11-cpu-pair/summary.json`）
+[^11]: 3変更併用（`output/rgds-3ds-independent/arm11-cpu-combined/summary.json`）
+[^12]: ゼルダ併用時の上下LCD（`output/rgds-3ds-independent/arm11-cpu-combined/zelda/zelda-repeat-01/zelda-left-motion.png`）
+[^13]: 最後の照合結果（`output/rgds-3ds-independent/arm11-prep-trace-crossing/preserved-after.json`）

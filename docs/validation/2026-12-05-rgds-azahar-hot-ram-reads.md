@@ -4,13 +4,13 @@
 
 test32をベースに、ゼルダのゲストプロセスの読み出し命令を、ゲストブロックの位置、DynarmicのIR命令番号、読み出し幅で識別した。ステート復元ではCPUのコンテキストがプロセス一覧より先に復元されるため、カーネルがプロセスのページテーブルを復元する時点でゲームのJITを選んだ。
 
-同じステートを起動時に1度読み込み、境界を左右交互に7回通過した。計測版では4回目の移動中、JIT生成が落ち着いてから、以降の往復中に読み出し回数を記録した。42,212箇所を観測し、通常経路へ1度でも戻った箇所、自然整列を外れた箇所、実行回数が1,024回未満の箇所を候補から外した。残った8,335箇所の上位512箇所が52,034,793回の読み出しを占めた。最も少ない採用箇所も52,854回実行された。[選定条件と集計](../../output/rgds-3ds-cpusplit/hot-512.json) · [測定から作った512箇所のリスト](../../output/rgds-3ds-cpusplit/hot-512.allow)
+同じステートを起動時に1度読み込み、境界を左右交互に7回通過した。計測版では4回目の移動中、JIT生成が落ち着いてから、以降の往復中に読み出し回数を記録した。42,212箇所を観測し、通常経路へ1度でも戻った箇所、自然整列を外れた箇所、実行回数が1,024回未満の箇所を候補から外した。残った8,335箇所の上位512箇所が52,034,793回の読み出しを占めた。最も少ない採用箇所も52,854回実行された。選定条件と集計[^1] · 測定から作った512箇所のリスト[^2]
 
 試験版はこのリストに一致する読み出しだけを直接用の命令として生成する。書き込みはtest32のページテーブル経路を使う。複数バイト読み出しには整列確認を入れ、実機で計測時と異なるアドレスが現れた場合に通常経路へ戻れるようにした。FPS測定では読み出し回数の計測用命令を使用していない。
 
-512箇所の版では、7回の通過中に通常経路への戻りは0回だった。起動から移動を始めるまでに50箇所で合計51回の戻りを観測したため、その50箇所を除いた462箇所の版も比較した。[512箇所の試験時の戻り回数](../../output/rgds-3ds-cpusplit/hot-512-selection-result.json) · [462箇所のリスト](../../output/rgds-3ds-cpusplit/hot-462.allow)
+512箇所の版では、7回の通過中に通常経路への戻りは0回だった。起動から移動を始めるまでに50箇所で合計51回の戻りを観測したため、その50箇所を除いた462箇所の版も比較した。512箇所の試験時の戻り回数[^3] · 462箇所のリスト[^4]
 
-462箇所の版では、起動から試験終了まで通常経路への戻りと整列確認での戻りがともに0回だった。このリストは選別用の計測で46,110,756回の読み出しを占めた。初回のゲーム速度は32.2%で、test32の32.7%に近かった。再通過では、仮想VBlankあたりのゲストCPU時間が13.11msから13.26msへ増え、上LCDは22.84fpsから21.88fpsになった。[462箇所の実行試験](../../output/rgds-3ds-cpusplit/hot-462-selection-result.json) · [462箇所の試験中の上下LCD](../../output/rgds-3ds-cpusplit/hot-462-3-overview.png)
+462箇所の版では、起動から試験終了まで通常経路への戻りと整列確認での戻りがともに0回だった。このリストは選別用の計測で46,110,756回の読み出しを占めた。初回のゲーム速度は32.2%で、test32の32.7%に近かった。再通過では、仮想VBlankあたりのゲストCPU時間が13.11msから13.26msへ増え、上LCDは22.84fpsから21.88fpsになった。462箇所の実行試験[^5] · 462箇所の試験中の上下LCD[^6]
 
 ## 追加したFPS改善案
 
@@ -19,7 +19,7 @@ test32をベースに、ゼルダのゲストプロセスの読み出し命令�
 
 同じゼルダの場面、MaliSX2 Vulkan、内部解像度1倍、`Game 30 FPS: On`、同じステートと入力順で比較した。1版ごとにスロット1のコピーを1回読み込んだ。FPSは物理LCDのDRMフリップ数から、ゲーム速度は3DSの基準59.8261 Hzに対する仮想VBlankの発生率から求めた。主スレッドのCPU時間は仮想VBlankあたりで比較する。
 
-PICA版は仮想VBlankあたりのPICA CPU時間を4.88msから4.72msへ約3.3%短縮した。再通過の上LCDは22.84fpsから22.90fpsで、ゲーム速度は両方とも77.6%だった。[PICA版の7回分の測定結果](../../output/rgds-3ds-cpusplit/batch-pica-split.json)
+PICA版は仮想VBlankあたりのPICA CPU時間を4.88msから4.72msへ約3.3%短縮した。再通過の上LCDは22.84fpsから22.90fpsで、ゲーム速度は両方とも77.6%だった。PICA版の7回分の測定結果[^7]
 
 ## 実機での比較
 
@@ -34,8 +34,25 @@ PICA版は仮想VBlankあたりのPICA CPU時間を4.88msから4.72msへ約3.3%�
 | CPU配置 1回目 | 10.98／10.98fps | 34.7% | 23.51／23.46fps | 79.1% |
 | CPU配置 再測定 | 11.32／11.32fps | 36.8% | 22.85／22.85fps | 77.1% |
 
-CPU配置では仮想VBlankあたりのゲストCPU時間が13.11msから、2試行とも12.86〜12.87msへ短縮した。上LCDは1回目に0.67fps、新たな試行では0.01fps上がった。30fpsまでの差は残り、実機はtest32に戻した。[test32の7回分の記録](../../output/rgds-3ds-cpusplit/batch-control-split.json) · [CPU配置1回目](../../output/rgds-3ds-cpusplit/batch-affinity-split.json) · [CPU配置の再測定](../../output/rgds-3ds-cpusplit/batch-affinity-repeat-split.json)
+CPU配置では仮想VBlankあたりのゲストCPU時間が13.11msから、2試行とも12.86〜12.87msへ短縮した。上LCDは1回目に0.67fps、新たな試行では0.01fps上がった。30fpsまでの差は残り、実機はtest32に戻した。test32の7回分の記録[^8] · CPU配置1回目[^9] · CPU配置の再測定[^10]
 
 ## 上下LCDと保存データ
 
-比較した6試験の計42回で上下LCDを連続取得した。上LCDはゲーム画面、下LCDは地図で、既知の上LCDへの地図の混入は0件だった。試験後に元のスロット1と3DSのROM 3本のSHA-256、元のROM 1,740件のパスを照合した。[CPU配置時の上下LCD](../../output/rgds-3ds-cpusplit/batch-affinity-3-overview.png) · [保存データとROMの照合](../../output/rgds-3ds-cpusplit/hot-batch-preservation.log)
+比較した6試験の計42回で上下LCDを連続取得した。上LCDはゲーム画面、下LCDは地図で、既知の上LCDへの地図の混入は0件だった。試験後に元のスロット1と3DSのROM 3本のSHA-256、元のROM 1,740件のパスを照合した。CPU配置時の上下LCD[^11] · 保存データとROMの照合[^12]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: 選定条件と集計（`output/rgds-3ds-cpusplit/hot-512.json`）
+[^2]: 測定から作った512箇所のリスト（`output/rgds-3ds-cpusplit/hot-512.allow`）
+[^3]: 512箇所の試験時の戻り回数（`output/rgds-3ds-cpusplit/hot-512-selection-result.json`）
+[^4]: 462箇所のリスト（`output/rgds-3ds-cpusplit/hot-462.allow`）
+[^5]: 462箇所の実行試験（`output/rgds-3ds-cpusplit/hot-462-selection-result.json`）
+[^6]: 462箇所の試験中の上下LCD（`output/rgds-3ds-cpusplit/hot-462-3-overview.png`）
+[^7]: PICA版の7回分の測定結果（`output/rgds-3ds-cpusplit/batch-pica-split.json`）
+[^8]: test32の7回分の記録（`output/rgds-3ds-cpusplit/batch-control-split.json`）
+[^9]: CPU配置1回目（`output/rgds-3ds-cpusplit/batch-affinity-split.json`）
+[^10]: CPU配置の再測定（`output/rgds-3ds-cpusplit/batch-affinity-repeat-split.json`）
+[^11]: CPU配置時の上下LCD（`output/rgds-3ds-cpusplit/batch-affinity-3-overview.png`）
+[^12]: 保存データとROMの照合（`output/rgds-3ds-cpusplit/hot-batch-preservation.log`）

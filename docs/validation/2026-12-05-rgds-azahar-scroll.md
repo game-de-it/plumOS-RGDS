@@ -2,7 +2,7 @@
 
 ## 上下LCDの表示
 
-ゼルダの新しいスロット1を一時領域へ複製して読み込み、ADBで左スティックを約3.25秒間左へ入れた。約4.8秒の走査中、物理LCDの現在のDRMフレームバッファを上LCDの各垂直同期で取得し、上下の画像を比較した。[修正前の画像](../../output/rgds-3ds-scroll/detected-map.png) · [修正後の連続キャプチャ](../../output/rgds-3ds-scroll/release-30-overview.png)
+ゼルダの新しいスロット1を一時領域へ複製して読み込み、ADBで左スティックを約3.25秒間左へ入れた。約4.8秒の走査中、物理LCDの現在のDRMフレームバッファを上LCDの各垂直同期で取得し、上下の画像を比較した。修正前の画像[^1] · 修正後の連続キャプチャ[^2]
 
 30fpsモードが描画を省く間にもゲームの転送とLCDアドレスの更新は進む。修正前は、描画を省いたときに作られた上LCD用バッファが、後続の垂直同期で再び参照されて地図の一部が映った。修正後はその転送先を追跡し、正しく描画された前回の上下LCD画像を保持する。新しい上画面の有効な更新を受け取った時点を基準に、次の描画を間引く。[AzaharのGPU処理](https://github.com/azahar-emu/azahar/blob/b354888d38e94d3d0df487ffa8be5759b1741ff4/src/video_core/gpu.cpp)
 
@@ -16,7 +16,7 @@ FPSは左入力を加えている区間のDRMフリップ数から求めた。�
 | test32 再ロード後の移動 | 0 / 289 | 10.4 | 10.4 | 1266 |
 | test32 同じセッションで再移動 | 0 / 289 | 23.4 | 23.4 | 183 |
 
-[物理LCDの計測データ](../../output/rgds-3ds-scroll/final/scanout.json) · [KMSフレームバッファの仕様](https://docs.kernel.org/gpu/drm-kms.html#frame-buffer-abstraction)
+物理LCDの計測データ[^3] · [KMSフレームバッファの仕様](https://docs.kernel.org/gpu/drm-kms.html#frame-buffer-abstraction)
 
 ## 内部描画と残るフレーム低下
 
@@ -29,8 +29,20 @@ FPSは左入力を加えている区間のDRMフリップ数から求めた。�
 
 test32では、左入力の前に51.6%、入力を離した後に49.2%の描画を省いた。転送先が未完成のときは次の完全な描画を優先するため、切り替わりを含む左入力区間の割合は36.7%だった。
 
-スクロール直後は物理GPUの負荷に余裕があり、主スレッドのCPU使用率は1コア分に近かった。実行位置のサンプルはDynarmic ARM64 JITのレジスタ割り当て処理に多く集まった。このループで未使用の退避スロットを巡回する処理と重複していた値検索を削った。初回通過時の低下は残るため、30fps固定に届いたのは一部の区間。HUDは物理LCDの更新と有効な上画面のフレーム提出を分けて表示する。[CPUサンプル](../../output/rgds-3ds-scroll/motion-profile.txt) · [PICA描画回数](../../output/rgds-3ds-scroll/final/draw-counts.json)
+スクロール直後は物理GPUの負荷に余裕があり、主スレッドのCPU使用率は1コア分に近かった。実行位置のサンプルはDynarmic ARM64 JITのレジスタ割り当て処理に多く集まった。このループで未使用の退避スロットを巡回する処理と重複していた値検索を削った。初回通過時の低下は残るため、30fps固定に届いたのは一部の区間。HUDは物理LCDの更新と有効な上画面のフレーム提出を分けて表示する。CPUサンプル[^4] · PICA描画回数[^5]
 
 ## 実機反映と保存データ
 
-署名付きtest32をUSB ADBから適用し、再起動後のFEと実行ファイルを確認した。30 FPS有効中のステート保存・ロードは一時領域で試した。元のスロット1と3DSのROM 3本は更新後もSHA-256が一致した。元のSD上のROM 1,740件が残っていることを確認した。[配布用ビルドの実機ログ](../../output/rgds-3ds-scroll/release.log) · [適用ログ](../../output/rgds-3ds-scroll/final/deploy.log)
+署名付きtest32をUSB ADBから適用し、再起動後のFEと実行ファイルを確認した。30 FPS有効中のステート保存・ロードは一時領域で試した。元のスロット1と3DSのROM 3本は更新後もSHA-256が一致した。元のSD上のROM 1,740件が残っていることを確認した。配布用ビルドの実機ログ[^6] · 適用ログ[^7]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: 修正前の画像（`output/rgds-3ds-scroll/detected-map.png`）
+[^2]: 修正後の連続キャプチャ（`output/rgds-3ds-scroll/release-30-overview.png`）
+[^3]: 物理LCDの計測データ（`output/rgds-3ds-scroll/final/scanout.json`）
+[^4]: CPUサンプル（`output/rgds-3ds-scroll/motion-profile.txt`）
+[^5]: PICA描画回数（`output/rgds-3ds-scroll/final/draw-counts.json`）
+[^6]: 配布用ビルドの実機ログ（`output/rgds-3ds-scroll/release.log`）
+[^7]: 適用ログ（`output/rgds-3ds-scroll/final/deploy.log`）

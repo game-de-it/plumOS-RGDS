@@ -16,8 +16,20 @@ RGメニューの終了項目は `Exit`。Aで選ぶとエミュレーターを�
 
 ## ADBでの実機検証
 
-ゼルダをFEから起動し、既存のスロット01を読み込んだ。SDの検証用ディレクトリでスロット02と20に別々に保存・読込できた。スロット20を選んだメニューの表示と、`Exit` 選択後のFE復帰を確認した。[実機操作ログ](../../output/rgds-3ds-features/verify-controls.log) · [スロット20の画面](../../output/rgds-3ds-features/slot-20-saved-menu-upper.png)
+ゼルダをFEから起動し、既存のスロット01を読み込んだ。SDの検証用ディレクトリでスロット02と20に別々に保存・読込できた。スロット20を選んだメニューの表示と、`Exit` 選択後のFE復帰を確認した。実機操作ログ[^1] · スロット20の画面[^2]
 
-整数スケーリングのオン時は上LCDの描画先が400×240+120+120、下LCDが320×240+160+120だった。下LCDの表示領域内のタップで地図からアイテム画面に遷移し、余白へのタップでは地図が表示されたままだった。Azaharの終了・再起動後にオン設定が引き継がれ、オフで通常の拡大表示に戻った。[KMS状態](../../output/rgds-3ds-features/integer-geometry.txt) · [タッチ後の下LCD](../../output/rgds-3ds-features/items-touch-frame-lower-panel.png) · [設定保持のログ](../../output/rgds-3ds-features/verify.log)
+整数スケーリングのオン時は上LCDの描画先が400×240+120+120、下LCDが320×240+160+120だった。下LCDの表示領域内のタップで地図からアイテム画面に遷移し、余白へのタップでは地図が表示されたままだった。Azaharの終了・再起動後にオン設定が引き継がれ、オフで通常の拡大表示に戻った。KMS状態[^3] · タッチ後の下LCD[^4] · 設定保持のログ[^5]
 
-署名済みのtest33を実機に適用し、再起動後のFEとAzahar SAの起動経路を確認した。実行ファイル、元のスロット01、検証対象の3DS ROM 3本はSHA-256で照合し、SD上の既存ROM 1,740件のパスを確認した。[適用と照合ログ](../../output/rgds-3ds-features/deploy.log) · [FE起動経路](../../output/rgds-3ds-features/test33-fe-route.txt)
+署名済みのtest33を実機に適用し、再起動後のFEとAzahar SAの起動経路を確認した。実行ファイル、元のスロット01、検証対象の3DS ROM 3本はSHA-256で照合し、SD上の既存ROM 1,740件のパスを確認した。適用と照合ログ[^6] · FE起動経路[^7]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: 実機操作ログ（`output/rgds-3ds-features/verify-controls.log`）
+[^2]: スロット20の画面（`output/rgds-3ds-features/slot-20-saved-menu-upper.png`）
+[^3]: KMS状態（`output/rgds-3ds-features/integer-geometry.txt`）
+[^4]: タッチ後の下LCD（`output/rgds-3ds-features/items-touch-frame-lower-panel.png`）
+[^5]: 設定保持のログ（`output/rgds-3ds-features/verify.log`）
+[^6]: 適用と照合ログ（`output/rgds-3ds-features/deploy.log`）
+[^7]: FE起動経路（`output/rgds-3ds-features/test33-fe-route.txt`）

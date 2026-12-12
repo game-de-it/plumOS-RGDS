@@ -2,7 +2,7 @@
 
 ## 実行割合が約0.39%にとどまった理由
 
-v5のCPUに計測だけを加え、マリオカート7の同じレースで主ARM11を8.46秒観測した。既存JITは1命令ずつの実行を72,947回、スケジューラーの実行枠を引き継ぐ処理を20,933回行った。後者は1回平均10,183ゲストサイクルで、既存JITが担当した総サイクルの99.93%を占めた。そのうち68.91%は独自CPU側の試行上限に達した直後に実行された。切り替え位置の命令と、引き継いだ実行枠全体のサイクルは別々に記録した。 [プロファイル](../../output/rgds-3ds-independent/arm11-v6-profile-kart/probe/fallback-profile.json) · [集計コード](../../scripts/3ds-rgds-new/arm11-new/fallback-profile.h)
+v5のCPUに計測だけを加え、マリオカート7の同じレースで主ARM11を8.46秒観測した。既存JITは1命令ずつの実行を72,947回、スケジューラーの実行枠を引き継ぐ処理を20,933回行った。後者は1回平均10,183ゲストサイクルで、既存JITが担当した総サイクルの99.93%を占めた。そのうち68.91%は独自CPU側の試行上限に達した直後に実行された。切り替え位置の命令と、引き継いだ実行枠全体のサイクルは別々に記録した。 プロファイル[^1] · [集計コード](../../scripts/3ds-rgds-new/arm11-new/fallback-profile.h)
 
 | A32で既存JITに切り替えた位置 | 1命令実行の回数 |
 | --- | ---: |
@@ -18,14 +18,14 @@ v5のCPUに計測だけを加え、マリオカート7の同じレースで主AR
 
 - 排他命令は通常RAMの整列されたワード転送を対象にした。独自CPUと既存JITが同じ排他モニターを使用し、別コアと競合したときの成否やスケジューラーによる予約解除を共有する。 [排他命令の接続](../../scripts/3ds-rgds-new/arm11-new/exclusive-bridge.h)
 - 実行中のスレッドポインターの読み出し、通常RAMへのスタック退避、VFPの `VMRS` とロード・ストアを追加した。複数ワードのストアは書き込み前に全範囲を検査する。AArch64変換器には複数レジスタロードの4アドレス指定とPCを含むロードを追加した。 [実行経路](../../scripts/3ds-rgds-new/arm11-new/harness.h) · [VFP実装](../../scripts/3ds-rgds-new/arm11-new/vfp.cpp) · [AArch64変換器](../../scripts/3ds-rgds-new/arm11-new/jit.cpp)
-- 既存JITに短いゲストサイクル枠を渡して、ブロック境界で独自CPUへ戻る条件を試した。ブロック連結と戻り先予測を無効化した対照試験だけで、ゲーム速度は79.04%から55.12%に落ちた。128ゲストサイクルごとに切り替えを試した構成では、独自CPU比率は1.32141%、ゲーム速度は37.02%だった。 [v7の計測](../../output/rgds-3ds-independent/arm11-v7-kart/summary.json)
+- 既存JITに短いゲストサイクル枠を渡して、ブロック境界で独自CPUへ戻る条件を試した。ブロック連結と戻り先予測を無効化した対照試験だけで、ゲーム速度は79.04%から55.12%に落ちた。128ゲストサイクルごとに切り替えを試した構成では、独自CPU比率は1.32141%、ゲーム速度は37.02%だった。 v7の計測[^2]
 - ブロック連結を保つ構成では、分岐先へ直接移る前に残りサイクルと停止要求を調べる。AArch64の実JITで、変換済み分岐と戻り先予測がある状態でも所定のブロック境界で復帰し、SVCと例外の停止理由が渡ることを確認した。 [連結時の実装](../../scripts/3ds-rgds-new/arm11-new/legacy-budget.py)
 
-初回のv8実測では、Azaharの既存JITが参照しないFPEXCを独自CPUの実行条件に使ったため、VFPが0件だった。v10はAzaharのHLEの実行条件を一時状態に反映する。単体で動作する独自CPUではFPEXCの命令仕様を引き続き判定する。Linux AArch64上の同一命令比較では、レジスタ・CPSR・FPSCR・メモリの66ケースが既存JITと一致した。ARM・Thumb、AArch64変換、VFP、例外・排他命令の単体テストもRGDS本体で通過した。 [VFPの比較ログ](../../output/rgds-3ds-independent/arm11-new-host/vfp-dynarmic-differential/result.log)
+初回のv8実測では、Azaharの既存JITが参照しないFPEXCを独自CPUの実行条件に使ったため、VFPが0件だった。v10はAzaharのHLEの実行条件を一時状態に反映する。単体で動作する独自CPUではFPEXCの命令仕様を引き続き判定する。Linux AArch64上の同一命令比較では、レジスタ・CPSR・FPSCR・メモリの66ケースが既存JITと一致した。ARM・Thumb、AArch64変換、VFP、例外・排他命令の単体テストもRGDS本体で通過した。 VFPの比較ログ[^3]
 
 ## マリオカート7のADB実測
 
-日本版の同じレースで、元のスロット20を複製し、各起動につき1回だけ読み込んだ。MaliSX2、内部解像度1倍、上下の物理LCD各60 Hz。ゲーム速度は約10秒の計測窓で得た仮想VBlank速度の中央値で、3DSの約59.83回/秒を100%とする。上画面の更新数はゲストの画面切り替えを数えた。PCM補完率はエミュレーターが直前の値で埋めた出力サンプルの割合。実機スピーカーの音声は収録していない。 [ADB計測スクリプト](../../output/rgds-3ds-independent/benchmark-arm11-new.py)
+日本版の同じレースで、元のスロット20を複製し、各起動につき1回だけ読み込んだ。MaliSX2、内部解像度1倍、上下の物理LCD各60 Hz。ゲーム速度は約10秒の計測窓で得た仮想VBlank速度の中央値で、3DSの約59.83回/秒を100%とする。上画面の更新数はゲストの画面切り替えを数えた。PCM補完率はエミュレーターが直前の値で埋めた出力サンプルの割合。実機スピーカーの音声は収録していない。 ADB計測スクリプト[^4]
 
 | ビルド・条件 | 主ARM11の独自CPU比率 | ゲーム速度 | 上画面のゲーム更新/秒 | 最初の60仮想VBlank | PCM補完 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -41,8 +41,23 @@ v5のCPUに計測だけを加え、マリオカート7の同じレースで主AR
 | v10・頻出命令を追加、1命令ずつ戻る診断 | 0.42795% | 58.73% | 34.38 | 32.12 ms/VBlank | 1.100% |
 | v10・256サイクル指定、ガード付き連結 | 1.55329% | 43.02% | 25.03 | 42.22 ms/VBlank | 0% |
 
-v10の1命令ずつ戻る条件では、主ARM11が `LDREX` を10,525回、`STREX` を9,999回、スタック退避を13,914回、TLS読み出しを4,812回、VFPを5,499回処理した。短い枠で復帰する条件では主ARM11だけで約10秒間に99,101回切り替え、最初の固定区間のゲストCPU処理時間が13.75から30.72 ms/VBlankに増えた。v10の診断2条件で主ARM11の生成ブロックを合計5,040件照合し、不一致は0件だった。 [v8の集計](../../output/rgds-3ds-independent/arm11-v8-kart/summary.json) · [v9の集計](../../output/rgds-3ds-independent/arm11-v9-kart/summary.json) · [v10の集計](../../output/rgds-3ds-independent/arm11-v10-kart/summary.json)
+v10の1命令ずつ戻る条件では、主ARM11が `LDREX` を10,525回、`STREX` を9,999回、スタック退避を13,914回、TLS読み出しを4,812回、VFPを5,499回処理した。短い枠で復帰する条件では主ARM11だけで約10秒間に99,101回切り替え、最初の固定区間のゲストCPU処理時間が13.75から30.72 ms/VBlankに増えた。v10の診断2条件で主ARM11の生成ブロックを合計5,040件照合し、不一致は0件だった。 v8の集計[^5] · v9の集計[^6] · v10の集計[^7]
 
-v10の全条件で上下のKMS出力が60 Hzで、試験中の上下の画像に全体が空白のサンプルはなかった。上にレース、下にマップが表示された。どの条件もゲーム進行と音声を等速に保った30 fpsの目標には届かなかった。 [物理LCDの設定](../../output/rgds-3ds-independent/arm11-v10-kart/packet256/kart-end-frame-kms.txt) · [上下LCDの連続サンプル](../../output/rgds-3ds-independent/arm11-v10-kart/packet256/kart-lcd-contact.png)
+v10の全条件で上下のKMS出力が60 Hzで、試験中の上下の画像に全体が空白のサンプルはなかった。上にレース、下にマップが表示された。どの条件もゲーム進行と音声を等速に保った30 fpsの目標には届かなかった。 物理LCDの設定[^8] · 上下LCDの連続サンプル[^9]
 
-検証対象はマリオカート7のみ。元のステート2件と確認対象ROM2本のSHA-256、SD上のROM1,740件の一覧が各試験の前後で一致した。RAM上の試験ファイルを回収し、FEを通常のtest37へ戻した。 [試験後の照合データ](../../output/rgds-3ds-independent/arm11-v10-kart/preserved-after.json)
+検証対象はマリオカート7のみ。元のステート2件と確認対象ROM2本のSHA-256、SD上のROM1,740件の一覧が各試験の前後で一致した。RAM上の試験ファイルを回収し、FEを通常のtest37へ戻した。 試験後の照合データ[^10]
+
+## 開発環境の記録
+
+脚注のパスは試験当時の開発環境で、リポジトリのルートを基準にしています。これらのログ、画像、生成物はGitHubと配布IMGには含まれません。
+
+[^1]: プロファイル（`output/rgds-3ds-independent/arm11-v6-profile-kart/probe/fallback-profile.json`）
+[^2]: v7の計測（`output/rgds-3ds-independent/arm11-v7-kart/summary.json`）
+[^3]: VFPの比較ログ（`output/rgds-3ds-independent/arm11-new-host/vfp-dynarmic-differential/result.log`）
+[^4]: ADB計測スクリプト（`output/rgds-3ds-independent/benchmark-arm11-new.py`）
+[^5]: v8の集計（`output/rgds-3ds-independent/arm11-v8-kart/summary.json`）
+[^6]: v9の集計（`output/rgds-3ds-independent/arm11-v9-kart/summary.json`）
+[^7]: v10の集計（`output/rgds-3ds-independent/arm11-v10-kart/summary.json`）
+[^8]: 物理LCDの設定（`output/rgds-3ds-independent/arm11-v10-kart/packet256/kart-end-frame-kms.txt`）
+[^9]: 上下LCDの連続サンプル（`output/rgds-3ds-independent/arm11-v10-kart/packet256/kart-lcd-contact.png`）
+[^10]: 試験後の照合データ（`output/rgds-3ds-independent/arm11-v10-kart/preserved-after.json`）
