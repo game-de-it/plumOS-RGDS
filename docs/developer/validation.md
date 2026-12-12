@@ -4,7 +4,7 @@
 
 When changing a shared plumOS feature, compare the shipped RK3566 menu entries, defaults, controls, authentication and data locations. Record differences arising from RG DS hardware or requested features, and identify which paths were tested on the device. [RG DS and RK3566 comparison (Japanese)](../validation/2026-12-09-rgds-series-parity.md)
 
-Run the host verifier with the exact release candidate and the extracted signed update directory. The verifier uses a disposable copy of the IMG and exercises provisioning, signed runtime activation, rejection cases, and recovery.
+**For update testing**, pass the uncompressed candidate IMG first and the test `Updates` directory containing [all three signed package files](storage-and-updates.md) directly inside it second. Keep the test ZIP out of the initial v0.1.0 release. The verifier uses a disposable copy of the IMG and exercises provisioning, signed runtime activation, rejection cases, and recovery.
 
 ```bash
 bash scripts/verify-image.sh /path/to/plumOS-RGDS-v0.1.0.img \

@@ -1,12 +1,12 @@
 # plumOS-RGDS 実機起動試験
 
-対象はRG DSのmicroSDスロット1基です。参照のRG ARC（IP末尾151）では、BusyBox上のplumOS initがPID 1、ルートが読み取り専用、`/storage` がext4、`/storage/user` がFAT32で、フロントエンドの初回描画完了を記録していました。RGDSもこの状態を試験の基準にします。
+対象はRG DSのmicroSDスロット1基です。参照のRG ARCでは、BusyBox上のplumOS initがPID 1、ルートが読み取り専用、`/storage` がext4、`/storage/user` がFAT32で、フロントエンドの初回描画完了を記録していました。RGDSもこの状態を試験の基準にします。
 
 ## 初回起動
 
-1. 同梱のチェックサムと照合し、`plumOS-RGDS-v0.1.0.img` を予備のmicroSDに書き込みます。圧縮イメージを受け付ける書き込みツールでは `.img.gz` も使えます。
+1. [圧縮版のチェックサムをPCで照合](user/install.ja.md)し、展開した `plumOS-RGDS-v0.1.0.img` を予備のmicroSDに書き込みます。圧縮イメージを受け付ける書き込みツールでは `.img.gz` も使えます。
 2. RG DSに挿入して電源を入れます。初回はPLUMOS領域の作成後にフロントエンドが表示されます。
-3. 初回セットアップ後の `Roms/` が空であることを確認します。開発試験でNESを使う場合は、ホストで `python3 scripts/make-probe-rom.py "plumOS RGDS Test.nes"` を実行し、検証用SDの `Roms/nes/` にコピーしてから `NES → plumOS RGDS Test` を開きます。画面は緑で、Aを押している間は青と短いトーンが出ます。RetroArchはSELECTを押しながらSTARTを押すと終了します。PicoArchは本体のMenuボタンでメニューを開き、終了項目からFEへ戻ります。
+3. 初回セットアップ後の `PLUMOS/Roms/` に機種別フォルダが作られ、ゲームファイルが入っていないことを確認します。開発試験でNESを使う場合は、ホストで `python3 scripts/make-probe-rom.py "plumOS RGDS Test.nes"` を実行し、検証用SDの `Roms/nes/` にコピーしてから `NES → plumOS RGDS Test` を開きます。画面は緑で、Aを押している間は青と短いトーンが出ます。RetroArchはSELECTを押しながらSTARTを押すと終了します。PicoArchは本体のMenuボタンでメニューを開き、終了項目からFEへ戻ります。
 4. FEのSTARTメニューから電源を切り、カードをPCに挿します。FAT32の `PLUMOS` に `Roms/`、`BIOS/`、`Images/` があることを確認します。同じカードで再起動し、作成済みの領域と設定が使われることを確認します。
 
 ## 起動状況の確認
@@ -57,6 +57,8 @@ FEでCUEとBINが両方表示される場合は、RGDS側のBINを `.img` に変
 『ファイティングバイパーズ』日本版（GS-9101）は、トラック2の `INDEX 00` をLBA 35244に指定して19トラック、173,017セクターを読み出しました。旧イメージとトラック位置が一致し、82,893,888バイトのMode 1データ領域も一致しました。CD音声領域のCD-ROM同期パターンは、旧イメージでは106,377セクター、今回の吸い出しでは0セクターでした。
 
 ## ランタイム更新のリリース試験
+
+以下は署名付きの開発用パッケージによる試験です。初回リリースの配布ファイルは[圧縮IMGと照合用ファイルの2点](developer/release.ja.md)です。
 
 配布対象のIMGで最初に起動し、そのIMGに収録した公開鍵と更新処理を使う。SDの `PLUMOS/Updates` に次の3ファイルを置き、`START → System Settings → System Update` で更新する。
 

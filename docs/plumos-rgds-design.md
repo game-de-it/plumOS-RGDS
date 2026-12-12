@@ -1,6 +1,8 @@
 # plumOS-RGDS 基本設計
 
-2026年12月3日。対象はAnbernic RG DSの外部SD起動です。公式IMGではAnbernicのBusyBox initがPID 1です。plumOS-RGDSではAnbernicのローダー、U-Boot、カーネル、DTBを起動基盤とし、カーネルが最初に実行するユーザー空間のプロセスを **plumOSの `/sbin/init`（PID 1）** とします。最初の試作からルートファイルシステムをplumOSのビルドで新規作成し、実行ファイル、ライブラリ、スクリプト、設定の出所をplumOSとそのビルド依存に限定します。以下の公式IMGの記述は静的調査の結果です。
+初版は2026年12月3日です。開発中の試作と検証結果を含みます。v0.1.0の設定は[対応システム](user/supported-systems.ja.md)、現行の保存先は[ゲームとセーブ](user/storage.ja.md)を参照してください。
+
+対象はAnbernic RG DSの外部SD起動です。公式IMGではAnbernicのBusyBox initがPID 1です。plumOS-RGDSではAnbernicのローダー、U-Boot、カーネル、DTBを起動基盤とし、カーネルが最初に実行するユーザー空間のプロセスを **plumOSの `/sbin/init`（PID 1）** とします。最初の試作からルートファイルシステムをplumOSのビルドで新規作成し、実行ファイル、ライブラリ、スクリプト、設定の出所をplumOSとそのビルド依存に限定します。以下の公式IMGの記述は静的調査の結果です。
 
 ## 公式IMGのブート方式
 
@@ -132,7 +134,7 @@ FEのNintendo 3DSは同じSDの `Roms/3ds` と `Roms/n3ds` をスキャンする
 
 公式の `recovery`、`backup`、`ports`、`vendor`、`oem`、`userdata` は削除対象とする。Portsの資材はplumOSのSystem、Runtime、利用者領域に役割ごとに置く。`misc` も削除候補とし、抜いた状態でコールドブート・再起動・充電からの起動を試す。Rockchipの参考U-Bootでは `misc` は起動モード判定の入力の一つ。RGDSの実機で必要と判明した場合は、公式と同じLBAの小さな生領域を追加する。番号変更や `rootfs` の移動で起動できない場合は、GPTのエントリ番号や開始LBAを一つずつ公式に戻して条件を絞る。 [Rockchip U-Bootの起動モード判定](https://raw.githubusercontent.com/rockchip-linux/u-boot/next-dev/arch/arm/mach-rockchip/boot_mode.c)
 
-公式カーネルの `CONFIG_OVERLAY_FS` は無効。出荷資材はSystemから読み込み、書き込みが必要な初期設定だけをRuntimeへ展開する。実行ファイル、設定、セーブを混在させる既存ランチャーはこのパスに合わせる。RGDSのSDスロットは1つです。ROM・BIOS・画像は同じカードのFAT32、セーブは同じカードのRuntimeに置きます。
+公式カーネルの `CONFIG_OVERLAY_FS` は無効。出荷資材はSystemから読み込み、書き込みが必要な初期設定だけをRuntimeへ展開する。実行ファイル、設定、セーブを混在させる既存ランチャーはこのパスに合わせる。RGDSのSDスロットは1つです。ROM・BIOS・画像は同じカードのFAT32、多くのセーブは同じカードの `/storage/plumos-rgds/frontend/` に置きます。Pocket NativeのセーブとAzahar単体版のステートは `PLUMOS/Saves/` 以下に保存します。
 
 ### 初回の処理順
 

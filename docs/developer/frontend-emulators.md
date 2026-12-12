@@ -5,7 +5,7 @@
 - [Runtime packaging](../../scripts/pack-emulator-runtime.sh) installs the catalog and launchers. Keep each profile and executable aligned. [Nintendo DS installer](../../scripts/nds/install-launchers.py) · [Saturn and Atari defaults](../../scripts/apply-core-defaults.py)
 - RetroArch uses plumOS-RK3566's faster DRM blit and fractional scaling filters (`da2c27f`, `c8f5fa3`, and `dcc49ec`). Software-rendered cores default to OpenGL ES on KMS. melonDS uses the dual-screen DRM path. Explicit shaders and MaliSX2 profiles use their dedicated paths. [RetroArch build patches](../../scripts/retroarch/apply-scaling-patches.sh)
 - Test through the FE. Check controllers, the RG menu, SELECT + START, return to FE and ALSA audio. For dual-screen games, check both LCDs, touch and the overlay.
-- [Nintendo 3DS launchers](../../scripts/3ds/) handle Pocket Native title.so lookup and Azahar fallback. For Saturn, [Pirry patches](../../scripts/saturn/) need testing with data and audio tracks together.
+- [Nintendo 3DS launchers](../../scripts/3ds/) should open the same decrypted `.cci` in Pocket Native with its [converted `title.so`](../user/3ds.md) beside it and in standalone Azahar after moving that library out of the game folder. For Saturn, [Pirry patches](../../scripts/saturn/) need testing with data and audio tracks together.
 
 ### MAME 2010
 
