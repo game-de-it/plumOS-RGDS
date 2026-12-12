@@ -4,9 +4,52 @@
 
 FEのNintendo 3DSに設定されている既定のコアは **Pocket Native** です。SDカードにゲームごとのフォルダを作り、元のROMと変換済みコードを一緒に置けます。
 
-## ゲームを起動する
+## Pocket Native用の `title.so` を作る
 
-1. 自分のカートリッジから吸い出した復号済みの `.cci` または `.3ds` と、**そのROMからPocket Native用にAArch64へ変換した** `title.so` を用意します。`title.so` はRGDS上で実行されるコードなので、自分で変換したファイルを使ってください。
+`title.so` はゲームのプログラムをRGDSのCPU向けに変換したファイルです。**ゲームごとにPCで一度だけ作ります。** 元のROMは起動時にも使います。作成済みの方は[SDカードへの配置と起動](#sdカードへの配置と起動)に進んでください。
+
+自分のカートリッジから吸い出した**復号済みの `.cci` または `.3ds`** を、PC上のゲーム専用フォルダに入れてください。地域やバージョンが異なるROMには同じ `title.so` を使い回さず、実際に遊ぶROMから作ります。RGDSはこのファイルを実行するため、自分で作ったものを使い、ROMと変換結果は公開しないでください。
+
+[Windowsで作る](#windowsで作る) · [Macで作る](#macで作る)
+
+### Windowsで作る
+
+1. [Pocket Native v0.6.6の配布ページ](https://github.com/whovian64/pocket-native/releases/tag/v0.6.6)の **Assets** から `pocket-native-kit.exe` をダウンロードして起動します。初回は変換ツールのダウンロードにインターネット接続が必要です。
+2. **Add games…** でROMを1本選びます。ウィンドウにドラッグ＆ドロップしても追加できます。復号済みのROMでは **Console keys** は空欄で構いません。
+3. **Build into** で出力先を確認します。初めての方は **Change…** で空のフォルダを選ぶと、変換結果を見つけやすくなります。
+4. **Build games only** にチェックを入れ、**Build 1 game** を押します。**Precache shaders** は任意です。
+5. 完了したら **Open the build folder** を押し、開いたフォルダから次の順にたどります。
+
+   ```text
+   Pocket Native\pocket-native\games\<16桁のタイトルID>\title.so
+   ```
+
+6. その `title.so` を元のROMと同じフォルダにコピーします。plumOSにはPocket Native本体が入っているため、Kitが作ったフォルダ全体をSDカードへコピーする必要はありません。
+
+変換が完了しない場合は、**Build into** で指定したフォルダの `pocket-native-kit-log.txt` を確認してください。[Kitの使い方とトラブル対処（英語）](https://github.com/whovian64/pocket-native/blob/v0.6.6/START_HERE.md)も参照できます。
+
+### Macで作る
+
+Macでは[Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/)を使い、LinuxのAArch64向けに変換します。以下はAppleシリコン搭載Macでの手順です。ROMのほかに変換環境と一時ファイル用に数GBの空き容量を確保してください。
+
+1. Docker Desktopをインストールし、起動が完了するまで待ちます。
+2. [build-title-macos.sh](../scripts/3ds/build-title-macos.sh) を開き、GitHubの **Download raw file** で「ダウンロード」フォルダに保存します。
+3. 「ターミナル」を開き、次のコマンドを入力します。例では「ダウンロード」の `MyGame` フォルダに `Game.cci` を置いています。
+
+   ```bash
+   bash "$HOME/Downloads/build-title-macos.sh" "$HOME/Downloads/MyGame/Game.cci"
+   ```
+
+   実際のパスを入力するには、`bash "$HOME/Downloads/build-title-macos.sh"` の後ろに半角スペースを入れ、FinderからROMをターミナルへドラッグしてReturnを押します。
+
+4. 初回はインターネットから変換環境とPocket Native v0.6.6のソースを取得します。変換中はネットワークを切ったコンテナでROMを読み取り専用で開きます。`compiled … of …` は変換の進み具合です。
+5. `Machine:` の右に `AArch64` が表示され、最後に `Created:` が出たら、元のROMと同じフォルダに `title.so` ができています。
+
+同じフォルダに `title.so` がある場合は、上書きを防ぐため `Already exists` と表示して停止します。作り直すときは、以前のファイルを別のフォルダへ移してから再実行してください。
+
+## SDカードへの配置と起動
+
+1. 元のROMと変換した `title.so` が同じフォルダにあることを確認します。
 2. 起動用SDカードの `PLUMOS` パーティションに、1ゲームにつき1フォルダを作って2ファイルを置きます。
 
    ```text
@@ -18,7 +61,9 @@ FEのNintendo 3DSに設定されている既定のコアは **Pocket Native** �
 
 3. FEで **Nintendo 3DS → ゲーム名のフォルダ** を開き、一覧に表示されたROMを選んで **A** を押します。`SA: POCKET-NATIVE` は同じフォルダの `title.so` を読み込みます。
 
-配布IMGでは、ROMと同じフォルダに置いた `title.so` をPocket Nativeで使います。対応する `title.so` がない通常のROMは単体版Azaharで起動します。コア選択でAzaharを指定した場合も、一覧からROMを選んで起動します。
+配布IMGでは、ROMと同じフォルダに置いた `title.so` をPocket Nativeで使います。`title.so` がない場合やLinux用のAArch64共有ライブラリとして認識できない場合は、単体版Azaharで起動します。コア選択でAzaharを指定した場合も、一覧からROMを選んで起動します。
+
+**起動時の確認** — ゲーム中にRGボタンを押してPocket Nativeのメニューが開けば成功です。Azaharが開いたら、コア選択とファイルの配置を確認してください。変換に成功してもゲームによっては正常に動作しないことがあります。
 
 ## 既定のコアを確認する
 
