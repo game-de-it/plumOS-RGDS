@@ -2,7 +2,9 @@
 
 [日本語](bios.ja.md) · [Guide index](README.md)
 
-Paths are relative to the PLUMOS volume. Match the filename case and the machine or game region. RetroArch entries are examples from the packaged core metadata. Some files are optional or mode-specific.
+A BIOS contains system software from the original console. Check your core in [Supported systems](supported-systems.md) and use BIOS dumps from your own hardware for that core and region. The RetroArch rows list filenames recognized by the cores, including optional files and files for specific modes. You do not need every file in the table.
+
+**Example** — For `BIOS/dc/dc_boot.bin`, open the card’s `PLUMOS` volume, create `dc` inside `BIOS` if needed and copy `dc_boot.bin` into it. Match the capitalization shown. The PS2 entry `BIOS/ps2/` is a folder. ARMSX2 identifies the PS2 BIOS file inside it by its contents.
 
 ## Sega Saturn
 
@@ -13,7 +15,7 @@ YabaSanshiro-Pirry uses the first file present in this order.
 3. `BIOS/mpr-17933.bin`
 4. `BIOS/saturn/mpr-17933.bin`
 
-Beetle Saturn uses sega_101.bin for Japan and mpr-17933.bin for North America and Europe.
+Beetle Saturn uses `BIOS/sega_101.bin` for Japan and `BIOS/mpr-17933.bin` for North America and Europe.
 
 ## Consoles, handhelds and arcade
 
@@ -56,4 +58,4 @@ Beetle Saturn uses sega_101.bin for Japan and mpr-17933.bin for North America an
 | Wolfenstein 3D · ECWolf | Place the engine file at `BIOS/ecwolf.pk3` in addition to the game data. [Libretro file information](https://github.com/libretro/libretro-database/blob/master/dat/System.dat) |
 | TI-83 · numero | `BIOS/ti83se.rom`, `BIOS/ti83plus.rom`, `BIOS/ti83.rom` |
 
-ARMSX2 identifies dumped PS2 BIOS files by their contents. PPSSPP does not require a PSP BIOS. The DS entries apply to the RetroArch melonDS profile. BlueMSX can use additional BIOS/Machines and BIOS/Databases data.
+PPSSPP does not require a PSP BIOS. The DS entries apply to the RetroArch melonDS profile. BlueMSX can use additional BIOS/Machines and BIOS/Databases data.

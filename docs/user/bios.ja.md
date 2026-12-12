@@ -2,7 +2,9 @@
 
 [English](bios.md) · [ガイド目次](README.ja.md)
 
-パスはPLUMOSボリュームからの相対パスです。ファイル名の大文字・小文字をそろえ、機種やリージョンに合うものを使います。RetroArchの項目は収録コアのメタデータにある例で、任意のものやモード固有のものも含みます。
+BIOSはゲーム機本体の起動や機能に使われるデータです。まず[対応システム](supported-systems.ja.md)で使うコアを確認し、自分の本体から吸い出したBIOSのうち、そのコアと地域に合うものを用意します。RetroArchの表はコアが認識する名前の例です。任意のファイルや特定モード専用のファイルも含むため、すべてを揃える必要はありません。
+
+**配置例** — 表の `BIOS/dc/dc_boot.bin` は、SDカードの `PLUMOS` を開き、`BIOS` の中に `dc` フォルダを作り、その中に `dc_boot.bin` をコピーする意味です。ファイル名の大文字・小文字も合わせます。PS2の `BIOS/ps2/` はフォルダ名です。ARMSX2はその中のPS2 BIOSファイルを内容で識別します。
 
 ## Sega Saturn
 
@@ -13,7 +15,7 @@ YabaSanshiro-Pirryは次の順に探し、最初に見つかったファイル�
 3. `BIOS/mpr-17933.bin`
 4. `BIOS/saturn/mpr-17933.bin`
 
-Beetle Saturnでは日本版にsega_101.bin、北米・欧州版にmpr-17933.binを使います。
+Beetle Saturnでは日本版に `BIOS/sega_101.bin`、北米・欧州版に `BIOS/mpr-17933.bin` を使います。
 
 ## 据置機・携帯機・アーケード
 
@@ -56,4 +58,4 @@ Beetle Saturnでは日本版にsega_101.bin、北米・欧州版にmpr-17933.bin
 | Wolfenstein 3D · ECWolf | ゲームデータと別に `BIOS/ecwolf.pk3` が必要です。[Libretroのファイル情報](https://github.com/libretro/libretro-database/blob/master/dat/System.dat) |
 | TI-83 · numero | `BIOS/ti83se.rom`, `BIOS/ti83plus.rom`, `BIOS/ti83.rom` |
 
-ARMSX2は吸い出したPS2 BIOSを内容から識別します。PPSSPPにPSP BIOSは不要です。DS用ファイルの行はRetroArchのmelonDSが対象です。BlueMSXはBIOS/MachinesとBIOS/Databasesにある追加データを利用できます。
+PPSSPPにPSP BIOSは不要です。DS用ファイルの行はRetroArchのmelonDSが対象です。BlueMSXはBIOS/MachinesとBIOS/Databasesにある追加データを利用できます。

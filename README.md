@@ -14,7 +14,7 @@
 
 [日本語](README.ja.md)
 
-plumOS-RGDS is SD-boot Linux firmware for the **Anbernic RG DS**. It brings the plumOS frontend, RetroArch, PicoArch and standalone emulators to the device's two displays and lower touchscreen.
+plumOS-RGDS is SD-boot Linux firmware for the **Anbernic RG DS**. It brings the plumOS frontend, RetroArch, PicoArch and standalone emulators to both displays. Use the upper touchscreen for PPSSPP 2.0 menus and the lower one for DS and 3DS touch controls.
 
 | Documentation | English | 日本語 |
 | --- | --- | --- |
@@ -22,4 +22,6 @@ plumOS-RGDS is SD-boot Linux firmware for the **Anbernic RG DS**. It brings the 
 | User guide | [Install, play, and update](docs/user/README.md) | [インストール・遊び方・更新](docs/user/README.ja.md) |
 | Developer guide | [Architecture, build, and release testing](docs/developer/README.md) | [構成・ビルド・リリース試験](docs/developer/README.ja.md) |
 
-Use a spare microSD card and keep your existing card as a backup. The validation record covers first boot and a signed update to runtime v0.1.1 on the RG DS. [Validation record (Japanese)](docs/boot-test.ja.md)
+Start with a spare microSD card. [Install v0.1.0](docs/user/install.md), [add your games](docs/user/storage.md), then [learn the controls](docs/user/operation.md). Supply your own game dumps.
+
+The v0.1.1 runtime in the [device test record (Japanese)](docs/boot-test.ja.md) was for update testing. Use the v0.1.0 image for the initial release.

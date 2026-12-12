@@ -2,7 +2,19 @@
 
 [日本語](troubleshooting.ja.md) · [Guide index](README.md)
 
-- If the computer cannot see `PLUMOS`, finish the first boot, then shut down and reconnect the card. The card also contains Linux partitions, which some computers may offer to format. Cancel those prompts.
-- If a game is missing, check its folder name, file extension, and any companion files. After copying, restart the frontend or the device to refresh the library.
-- If an update is rejected, check that the three files came from the same package and are directly under the case-sensitive `Updates` folder. An already-installed runtime is also rejected.
-- If boot fails, try the original SD card or write the verified image to a spare. Preserve the failing card if it contains saves you need to recover.
+## Card access
+
+- **Missing `PLUMOS` volume** — First boot creates it. Wait for the frontend, choose **START → Shutdown**, then reconnect the card to the computer. Cancel any format prompts.
+- **Only large games fail to copy** — The FAT32 `PLUMOS` volume cannot hold a single file of 4 GiB or more. Check [Supported systems](supported-systems.md) for compression formats your system supports.
+
+## Game issues
+
+- **Missing game** — Check the [folder and extension](supported-systems.md). For example, copy `Sample.nes` to `PLUMOS/Roms/nes/`, then run **START → UI Settings → Refresh TOP**.
+- **Listed game fails to start** — Highlight it, open **SELECT → CORES** and check the [BIOS requirements](bios.md) for that core. For CD games, [compare the track filenames](storage.md#disc-games-and-multi-disc-sets) with every `FILE` line in the `.cue`.
+- **Azahar opens instead of Pocket Native** — Choose `SA: POCKET-NATIVE` under **SELECT → CORES**. Check that the decrypted ROM and the [`title.so` built from it](3ds.md) are together in a folder for that game.
+- **Missing save** — Select the same emulator and version used to save and check [save locations](storage.md#saves-and-backups). Keep existing data and settings intact.
+
+## Updates and boot
+
+- **Update rejected** — Check that [all three update files](updates.md) came from the same ZIP and are directly inside `PLUMOS/Updates/`. The current runtime cannot be reapplied.
+- **Frontend fails to start** — Preserve the card containing your saves. Check `PLUMOS/Logs/plumOS-RGDS-boot.log` if available. Try [verifying and writing the image](install.md) to a spare card.

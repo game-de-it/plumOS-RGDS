@@ -61,6 +61,8 @@ Press **RG** in game to check that the Pocket Native menu opens. If Azahar opens
 
 Pocket Native runs at native 3DS resolution and uses the RG DS's two physical screens at 60 Hz. Tap the lower screen for touch input. Press **RG** for the menu, use **Display → Show fps** for the counter, and press **SELECT + START** to exit.
 
-Game saves go under `PLUMOS/Saves/pocket-native/<title-id>/user/`. Azahar uses its own save location. Shader compilation can briefly interrupt drawing or audio on the first visit to a scene. The RG DS reuses the generated cache from `PLUMOS/Saves/pocket-native/cache-g29p1/`. If you have compatible `shaders.txt` and `shaders.txt.vertex/` records for the same title from another device, place them beside the ROM so Pocket Native can import them and build its local GPU cache.
+Game saves go under `PLUMOS/Saves/pocket-native/<title-id>/user/`. Azahar uses its own save location. Shader compilation can briefly interrupt drawing or audio on the first visit to a scene. The RG DS reuses the generated cache from `PLUMOS/Saves/pocket-native/cache-g29p1/`.
+
+**Optional shader import** — For a first playthrough, the ROM and `title.so` are enough. On another RG DS, look under `PLUMOS/Saves/pocket-native/<title-id>/` on the source card. The title ID is the game’s 16-digit hexadecimal identifier. If you have compatible `shaders.txt` and `shaders.txt.vertex/` records for the same title from another device, place them beside the ROM so Pocket Native can import them and build its local GPU cache.
 
 If your conversion tool generated `vertex/vertex.txt` and companion files, you can also place the `vertex/` folder beside the ROM for shader preloading.

@@ -5,6 +5,7 @@
 ## 利用者向け
 
 - [インストールと初回起動](user/install.ja.md)
+- [ゲームの追加とセーブのバックアップ](user/storage.ja.md) · [対応システムと拡張子](user/supported-systems.ja.md) · [BIOS](user/bios.ja.md)
 - [利用者向けガイド](user/README.ja.md) — 対応機種、操作、ゲーム、BIOS、対応システム、ネットワークと更新
 
 ## 開発者向け

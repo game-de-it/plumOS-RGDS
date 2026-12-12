@@ -2,15 +2,37 @@
 
 [日本語](install.ja.md) · [Guide index](README.md)
 
-## Prepare the card
+## 1. Gather the files and equipment
 
-Use a spare microSD card of at least 8 GB and a card reader. Back up your existing card before writing any image. The RG DS uses one card for the OS and user data.
+- A spare microSD card of at least 8 GB and a card reader. One card holds the OS and games. **Writing the image erases the entire target card.** Keep your current card as a backup.
+- An SD imaging tool on your computer, such as balenaEtcher.
+- The following two files from **v0.1.0 → Assets** on [GitHub Releases](https://github.com/game-de-it/plumOS-RGDS/releases). Save both in the same folder on your computer.
 
-## Write and boot
+| File | Purpose |
+| --- | --- |
+| `plumOS-RGDS-v0.1.0.img.gz` | Compressed disk image to write to the card |
+| `plumOS-RGDS-v0.1.0.img.gz.sha256` | Checksum for the compressed download. Keep it on your computer. |
 
-1. Obtain the RG DS image and its SHA-256 manifest from the same release. Verify the file you downloaded with `shasum -a 256 <filename>` on macOS or `sha256sum <filename>` on Linux. Compare the result with the line for that file in the manifest.
-2. Write the image to a spare microSD card of at least 8 GB. Use the compressed `.img.gz` if your writer can read it, or extract it and write the `.img`. Verify the target before writing because imaging overwrites the card.
-3. Insert the card in the RG DS and turn it on. Wait for setup and the frontend (FE). The first boot creates the `PLUMOS` data volume, which you can open from a computer with a card reader.
-4. Shut down the RG DS from the START menu before removing the card.
+The `Source code` archives are for developers. The initial release has no update ZIP.
 
-[Recognizing the PLUMOS volume](storage.md)
+## 2. Verify the download
+
+Open PowerShell or a terminal in the folder containing both files. Run the command for your OS **before extracting the image**.
+
+| OS | Command |
+| --- | --- |
+| Windows (PowerShell) | `Get-FileHash .\plumOS-RGDS-v0.1.0.img.gz -Algorithm SHA256` |
+| macOS | `shasum -a 256 -c plumOS-RGDS-v0.1.0.img.gz.sha256` |
+| Linux | `sha256sum -c plumOS-RGDS-v0.1.0.img.gz.sha256` |
+
+On Windows, open the `.sha256` file in Notepad. Compare its first 64 characters with the `Hash` value, ignoring letter case. On macOS and Linux, look for `OK`. If verification fails, download both files again from the same release before proceeding.
+
+## 3. Write and start the card
+
+1. Select the `.img.gz` in your imaging tool. If necessary, extract it and select `plumOS-RGDS-v0.1.0.img`. Check the target card's name and capacity, then write the disk image. A normal file copy cannot create a bootable card.
+2. Safely eject the card after writing. **Cancel** any prompts to format partitions.
+3. Insert the card with the RG DS powered off and turn it on. First boot creates the `PLUMOS` user volume. Leave the unit powered until the game selection screen (frontend, or FE) appears. An empty game list is normal.
+4. Open **START → System Settings → Information** and check for `PLUMOS: 0.1.0`.
+5. To use a card reader, choose **START → Shutdown** and wait for power off before removing the card. Open `PLUMOS` on your computer. You can also leave the card inserted and [transfer games over the network or USB](network.md).
+
+Next, [add your first game](storage.md).

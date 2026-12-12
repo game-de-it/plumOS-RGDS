@@ -4,10 +4,12 @@
 
 | 操作 | 機能 |
 | --- | --- |
+| FEで十字キー、A、B | 十字キーで選択、Aで決定、Bで前の画面に戻ります。 |
+| トップ画面でSELECT | 選んだ機種全体のコア設定を開きます。ゲーム単位の変更はゲーム一覧から行います。 |
 | FEでSTART | システム設定、ネットワーク、アプリ、再起動、電源断のメニューを開きます。 |
 | ゲーム一覧でSELECT | 選択中のゲームのコア設定を開きます。 |
-| ゲーム中にRGボタン | 対応する起動経路でエミュレーターのメニューを開きます。 |
-| ゲーム中にSELECT＋START | 対応する起動経路でゲームを終了します。DraStic 64では短く押し続けます。 |
+| ゲーム中にRGボタン | 対応エミュレーターでエミュレーターのメニューを開きます。 |
+| ゲーム中にSELECT＋START | 対応エミュレーターでゲームを終了します。DraStic 64では短く押し続けます。 |
 | 音量ボタン | 本体の音量を変更します。 |
 | START＋十字キー左右 | 画面の輝度を変更します。 |
 | Rマークの右にあるボタンを短く押す | 下画面のコントロールパネルを開閉します。対応する二画面ゲームのプレイ中にも使えます。 |
@@ -29,13 +31,13 @@ FEの **START → Apps** には **PPSSPP 2.0** と **PPSSPP 1.20.4** が別々�
 
 コントロールパネルはCPU・GPU・メモリの使用率を表示中に2秒ごとに更新します。上画面用・下画面用のバーをタップすると、それぞれの輝度を調整できます。輝度は再起動後も保持されます。
 
-### RetroArchの表示とシェーダー
+## RetroArchの表示とシェーダー
 
 通常のソフトウェア描画コアでは、バイリニアフィルターがOFFでも、非整数倍率で拡大する軸の画素境界を補間します。整数倍率の軸は最近傍表示です。RetroArchのホットキーを設定した場合も、RGボタン単押しでQuick Menuを開けます。
 
 **起動中のゲームで試す**
 
-1. FEのゲーム一覧から **RA:** のコアでゲームを起動し、**RG** を押します。
+1. FEでゲームにカーソルを合わせ、**SELECT → CORES** で名前が **RA:** から始まるコアを選びます。**B** で一覧に戻り、**A** で起動してから **RG** を押します。
 2. **Quick Menu → Shaders** を開き、**Video Shaders** をONにします。**Load Preset** が表示されます。
 3. **Load Preset** を開き、下表のファイルを選びます。初期位置の `frontend/config/retroarch/shaders/` から **Parent Directory** を3回選ぶと `frontend/` に戻ります。共通プリセットはそこから **share → retroarch → shaders**、Game Gear用は **config → shaders** です。ファイルを選ぶと適用されます。パス数やフィルターを変更した場合は **Apply Changes** を選びます。
 4. 同じ描画方式で次回も使うには **Manage Presets → Save Game Preset** を選びます。コア全体に適用する場合は **Save Core Preset** です。同じコアを使う別のシステムにも適用されるため、システム単位で使う場合は下記の `<システムID>.txt` を使います。
@@ -56,7 +58,7 @@ FEの **START → Apps** には **PPSSPP 2.0** と **PPSSPP 1.20.4** が別々�
 
 **システムごとに起動時に適用する**
 
-SDカードの `PLUMOS` ボリュームで、`Roms` と同じ階層に `Shaders` フォルダを作ります。そこで `<システムID>.txt` を作り、プリセットへの相対パスを1行だけ書きます。例えば `Shaders/sfc.txt` に `crt/crt-pi.slangp`、`Shaders/gb.txt` に `mgb-native-lcd/mgb-grain-fade.glslp`、`Shaders/gba.txt` に `gba-native-lcd/gba-reflective-v2.glslp` と書くと、同梱プリセットを読み込みます。設定の反映にはFEからゲームを起動し直します。起動時の指定を解除するには、そのテキストファイルを削除します。
+SDカードの `PLUMOS` ボリュームで、`Roms` と同じ階層に `Shaders` フォルダを作ります。[対応システム](supported-systems.ja.md)で機種名の下にあるIDを調べ、`Shaders` の中にプレーンテキストで `<システムID>.txt` を作り、プリセットへの相対パスを1行だけ書きます。例えば `Shaders/sfc.txt` に `crt/crt-pi.slangp`、`Shaders/gb.txt` に `mgb-native-lcd/mgb-grain-fade.glslp`、`Shaders/gba.txt` に `gba-native-lcd/gba-reflective-v2.glslp` と書くと、同梱プリセットを読み込みます。設定の反映にはFEからゲームを起動し直します。起動時の指定を解除するには、そのテキストファイルを削除します。
 
 **外部シェーダーを追加する**
 
