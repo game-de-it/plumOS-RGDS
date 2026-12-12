@@ -33,4 +33,31 @@ The control panel displays CPU, GPU, and memory use, refreshed every two seconds
 
 For standard software-rendered cores, fractional upscaling blends pixel boundaries even with bilinear filtering off. Integer-scaled axes use nearest-neighbor sampling. Press RG by itself to open the Quick Menu when a RetroArch hotkey modifier is configured.
 
-The RetroArch launcher checks `PLUMOS/Shaders/<system-id>.txt`. Put the preset path on one line. For example, `Shaders/sfc.txt` can point at `crt/crt-pi.slangp` when that preset is available. Keep the preset with the shaders and textures it references. Compatibility depends on the selected core and graphics backend.
+**Try a preset in a running game**
+
+1. Launch a game with an **RA:** core from the frontend and press **RG**.
+2. Open **Quick Menu → Shaders** and turn on **Video Shaders**. **Load Preset** appears.
+3. Open **Load Preset** and pick a file below. From the initial `frontend/config/retroarch/shaders/` directory, choose **Parent Directory** three times to reach `frontend/`. For shared presets, open **share → retroarch → shaders**. For Game Gear presets, open **config → shaders**. Selecting a file applies it. Use **Apply Changes** after changing shader passes or filters.
+4. To use the preset with the same renderer next time, choose **Manage Presets → Save Game Preset**. **Save Core Preset** applies to every game using that core, including games from other systems. Use the `<system-id>.txt` method below to set it per system.
+
+Browse to these folders in the RetroArch file browser.
+
+- Shared presets live in `/storage/plumos-rgds/frontend/share/retroarch/shaders/`.
+- Game Gear-specific presets live in `/storage/plumos-rgds/frontend/config/shaders/`. The game launcher populates that directory.
+
+| Effect | Folder | Preset |
+| --- | --- | --- |
+| CRT-Pi | Shared | `crt/crt-pi.slangp` |
+| GBA reflective LCD | Shared | `gba-native-lcd/gba-reflective-v2.glslp` or its `.slangp` version |
+| Game Boy LCD | Shared | `mgb-native-lcd/mgb-grain-fade.glslp` or its `.slangp` version |
+| Game Gear LCD | Game Gear-specific | `gamegear-lcd.glslp` or `gamegear-lcd-panel-only.glslp` |
+
+**GLSL (`.glslp`) uses OpenGL ES. Slang (`.slangp`) uses Vulkan.** **Load Preset** shows formats for the current renderer. To try CRT-Pi in a game that started in OpenGL ES, set the launch preset below and restart the game from the frontend. The launcher selects MaliSX2 Vulkan for compatible cores.
+
+**Set a launch preset per system**
+
+Create a `Shaders` folder at the root of the SD card's `PLUMOS` volume, beside `Roms`. Create a `<system-id>.txt` file there and put the relative path to the preset on its first line. For bundled presets, use `crt/crt-pi.slangp` in `Shaders/sfc.txt`, `mgb-native-lcd/mgb-grain-fade.glslp` in `Shaders/gb.txt`, or `gba-native-lcd/gba-reflective-v2.glslp` in `Shaders/gba.txt`. Relaunch the game from the frontend to apply the setting. Delete the text file to clear the launch preset.
+
+**Add a third-party shader**
+
+Extract the archive and copy the preset, its shader files, and any textures into `PLUMOS/Shaders/`, keeping their directory structure. For example, place `PLUMOS/Shaders/CustomLCD/screen.glslp` together with the files it references. To try it in game, open `/storage/user/Shaders/CustomLCD/` from **Load Preset**. To use it when launching SNES games, put `CustomLCD/screen.glslp` in `PLUMOS/Shaders/sfc.txt`. Use ASCII letters, digits, hyphens, underscores, and periods in file and folder names, and keep the preset's relative references intact.
