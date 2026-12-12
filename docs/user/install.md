@@ -17,6 +17,16 @@ The `Source code` archives are for developers. The initial release has no update
 
 ## 2. Verify the download
 
+### Why check SHA-256 before extracting?
+
+**This check catches incomplete or damaged downloads before you erase the card.** Even a file with the right name can be missing data. A damaged download can fail to extract or write, or leave the RG DS unable to boot.
+
+SHA-256 calculates a 64-character value from the contents of a file. The `.sha256` file contains the value calculated when the release was prepared. If your computer calculates the same value, you can be confident the download matches the release.
+
+**Check `plumOS-RGDS-v0.1.0.img.gz`.** The published value was calculated on the compressed file. Extraction changes the bytes, so a perfectly good `.img` will give a different result. If you already extracted the image and still have the original `.img.gz`, you can verify that original file now.
+
+### Check the file on your computer
+
 Open PowerShell or a terminal in the folder containing both files. Run the command for your OS **before extracting the image**.
 
 | OS | Command |
@@ -25,7 +35,11 @@ Open PowerShell or a terminal in the folder containing both files. Run the comma
 | macOS | `shasum -a 256 -c plumOS-RGDS-v0.1.0.img.gz.sha256` |
 | Linux | `sha256sum -c plumOS-RGDS-v0.1.0.img.gz.sha256` |
 
-On Windows, open the `.sha256` file in Notepad. Compare its first 64 characters with the `Hash` value, ignoring letter case. On macOS and Linux, look for `OK`. If verification fails, download both files again from the same release before proceeding.
+On Windows, open the `.sha256` file in Notepad. Compare its first 64 characters with the `Hash` value, ignoring letter case. On macOS and Linux, look for `OK`.
+
+- **Match** — Continue to the next step. This checks the download on your computer. Use your imaging tool’s verification option, if available, to check the card after writing.
+- **Mismatch** — Stop before writing. Check that the `.img.gz` and `.img.gz.sha256` come from the same release. If they still do not match, download both again and repeat the check.
+- **File not found** — Check the current folder and filenames. If your browser automatically extracted the download and only the `.img` remains, turn off automatic extraction and download the `.img.gz` again.
 
 ## 3. Write and start the card
 
