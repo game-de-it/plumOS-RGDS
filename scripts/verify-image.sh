@@ -8,6 +8,7 @@ update=${2:-$project/output/rgds-pocket-native-release}
 builder=plumos-rgds-builder:bookworm
 test -s "$seed"
 docker run --rm -i --privileged --network none --platform linux/arm64 \
+    -v "$project/scripts/3ds:/project/scripts/3ds:ro" -v "$project/docs:/project/docs:ro" \
     -v "$seed:/seed.img:ro" -v "$update:/update:ro" \
     -v "$project/scripts/blank-lower-boot-logo.py:/verify-boot.py:ro" \
     "$builder" bash -s -- "$version" <<'BUILD'
@@ -77,6 +78,11 @@ if [ -f "$runtime" ]; then
             if [ "$archive" != "$runtime" ]; then
                 test_archive_files=/tmp/rgds-update-files
                 unsquashfs -ll "$archive" > "$test_archive_files"
+            fi
+            if grep -q '/standalone/pocket-native/pocket-native$' "$test_archive_files"; then
+                unsquashfs -cat "$archive" emulator/standalone/pocket-native/pocket-native > /tmp/pocket-native
+                python3 /project/scripts/3ds/replace-pocket-logo.py --check /tmp/pocket-native
+                unsquashfs -cat "$archive" licenses/pocket-native-LICENSE | cmp - /project/docs/licenses/pocket-native-0.6.6.txt
             fi
             if grep -E '/standalone/(pocket-native/(games(/|$)|rom-fingerprints$|.*/title\.so$)|azahar/aarch64(/|$))' \
                 "$test_archive_files"; then

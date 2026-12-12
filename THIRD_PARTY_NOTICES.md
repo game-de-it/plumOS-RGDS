@@ -13,7 +13,7 @@ The project [MIT License](LICENSE) covers original plumOS-RGDS code and document
 | RetroArch / PicoArch | `licenses/RetroArch-COPYING` · `licenses/RetroArch-Assets-COPYING` · `licenses/picoarch-LICENSE` |
 | MAME 2010 | `licenses/mame2010.LICENSE` · [MAME 0.139](https://github.com/libretro/mame2010-libretro/blob/9c8fd0918d20fabcd0d9697a3b7adc92a46b1628/docs/license.txt) |
 | Nintendo DS | `licenses/melonds.LICENSE` · `licenses/dsperate-LICENSE` · `licenses/drastic-upstream-NOTICE.txt` · `licenses/drastic64-LICENSE.txt` · `licenses/superdrastic-LICENSE` · `licenses/superdrastic-THIRD_PARTY.md` |
-| Nintendo 3DS | `licenses/azahar-LICENSE` · [Pocket Native v0.6.6](docs/licenses/pocket-native-0.6.6.txt) · [Pocket Native credits](https://github.com/whovian64/pocket-native/blob/v0.6.6/CREDITS.md) |
+| Nintendo 3DS | `licenses/azahar-LICENSE` · `licenses/pocket-native-LICENSE` · [Pocket Native v0.6.6](docs/licenses/pocket-native-0.6.6.txt) · [Pocket Native credits](https://github.com/whovian64/pocket-native/blob/v0.6.6/CREDITS.md) |
 | YabaSanshiro-Pirry | `emulator/standalone/yabasanshiro-pirry/COPYING.txt` |
 | PPSSPP 1.20.4 / 2.0 | `licenses/ppsspp-LICENSE.txt` · `emulator/standalone/ppsspp-2.0/licenses/` |
 | ARMSX2 | `emulator/standalone/armsx2/licenses/` · `emulator/standalone/armsx2/resources/` |
@@ -27,6 +27,6 @@ The project [MIT License](LICENSE) covers original plumOS-RGDS code and document
 
 - Licenses vary by core. Find the core name in [Supported systems](docs/user/supported-systems.md), then check the bundled `licenses/` directory and upstream terms for that version. MAME 2010 restricts commercial use.
 - For bootloaders, kernel, device trees, drivers and firmware from the Anbernic image, see the [design and provenance notes (Japanese)](docs/plumos-rgds-design.md) and the terms from each supplier.
-- [Pocket Native v0.6.6](docs/licenses/pocket-native-0.6.6.txt) has separate terms for its logo and icon. Forks need written approval to use them. Without that approval, replace them with original artwork, including logos embedded in executables.
+- [Pocket Native v0.6.6](docs/licenses/pocket-native-0.6.6.txt) has separate terms for its logo and icon. Forks need written approval to use them. Without that approval, replace them with original artwork, including logos embedded in executables. The plumOS-RGDS v0.1.0 shader preparation screen uses the plumOS logo.
 - Check the DraStic executable and integration code separately. For ARMSX2’s `patches.zip`, we have not confirmed blanket permission to redistribute the collection in a third-party disk image. [Source and review notes (Japanese)](docs/plumos-rgds-design.md#playstation-2のゲームパッチ)
 - Before redistributing any component, including those omitted here, check its version-specific terms for notices, corresponding source and any separate permissions. This index does not grant permission.

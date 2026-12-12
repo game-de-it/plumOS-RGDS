@@ -10,6 +10,8 @@ if [ -d "$pocket_native" ]; then
     # Keep the general-purpose runtime, its driver and the shared replacement font.
     # Test profiles include assets generated from developers' game dumps.
     test ! -L "$pocket_native"
+    python3 "$project/scripts/3ds/replace-pocket-logo.py" "$pocket_native/pocket-native"
+    install -Dm644 "$project/docs/licenses/pocket-native-0.6.6.txt" "$runtime/licenses/pocket-native-LICENSE"
     rm -rf -- "$pocket_native/games" "$pocket_native/rom-fingerprints"
     test -z "$(find "$pocket_native" -name title.so -o -name vertex.txt -o -name shaders.txt)"
     install -m755 "$project/scripts/3ds/plumos-pocket-native-launch" "$runtime/bin/plumos-pocket-native-launch"
