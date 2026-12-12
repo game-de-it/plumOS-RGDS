@@ -25,3 +25,7 @@ plumOS-RGDS is SD-boot Linux firmware for the **Anbernic RG DS**. It brings the 
 Start with a spare microSD card. [Install v0.1.0](docs/user/install.md), [add your games](docs/user/storage.md), then [learn the controls](docs/user/operation.md). Supply your own game dumps.
 
 The v0.1.1 runtime in the [device test record (Japanese)](docs/boot-test.ja.md) was for update testing. Use the v0.1.0 image for the initial release.
+
+## License
+
+Original plumOS-RGDS code and documentation are available under the [MIT License](LICENSE). Emulators, cores, firmware, assets and other third-party components in the image retain their respective licenses. See [Third-party notices](THIRD_PARTY_NOTICES.md).

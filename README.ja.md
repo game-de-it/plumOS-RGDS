@@ -25,3 +25,7 @@ plumOS-RGDSは、**Anbernic RG DS**向けのSD起動Linuxファームウェア�
 初めて使う方は、[予備のmicroSDにv0.1.0を書き込む](docs/user/install.ja.md) → [ゲームを追加する](docs/user/storage.ja.md) → [操作を確認する](docs/user/operation.ja.md) の順に進めてください。ゲームはご自身で用意します。
 
 [実機検証記録](docs/boot-test.ja.md)のv0.1.1は更新試験用です。初回リリースのインストールにはv0.1.0のイメージを使います。
+
+## ライセンス
+
+plumOS-RGDS独自のコードとドキュメントには[MITライセンス](LICENSE)を適用します。配布IMGに含まれるエミュレーター、コア、ファームウェア、素材などには、それぞれのライセンスが適用されます。[第三者ライセンスと参照先](THIRD_PARTY_NOTICES.ja.md)
